@@ -160,9 +160,13 @@ $("btnStart").onclick = () => {
 };
 // Editor de secuencias de efectos
 let effectRunning = false, effectTimer = null, effectSteps = [
-  { color:"#ff0000", seconds:1, fade:true },
-  { color:"#0000ff", seconds:3, fade:false }
+  { color:"#ff0000", seconds:1, fade:true, fadeSeconds:0.5 },
+  { color:"#0000ff", seconds:3, fade:false, fadeSeconds:0.5 }
 ];
+const effectTimeOptions = [0.1,0.2,0.3,0.5,0.75,1,1.5,2,3,5,10];
+function timeOptions(selected) {
+  return effectTimeOptions.map(v => `<option value="${v}" ${Number(selected)===v?"selected":""}>${v<1?Math.round(v*1000)+" ms":v+" s"}</option>`).join("");
+}
 const editor = $("effectsEditor");
 function renderEffectSteps() {
   $("effectSteps").innerHTML = "";
@@ -173,9 +177,10 @@ function renderEffectSteps() {
       <div class="step-top"><span>Paso ${i + 1}</span><button class="step-remove" type="button" data-remove="${i}">Quitar</button></div>
       <div class="step-fields">
         <div><label>Color</label><input type="color" data-color="${i}" value="${step.color}"></div>
-        <div><label>Duración (segundos)</label><input type="number" data-seconds="${i}" min="1" max="600" step="1" value="${step.seconds}"></div>
+        <div><label>Duración del paso</label><select data-seconds="${i}">${timeOptions(step.seconds)}</select></div>
       </div>
-      <label class="step-fade"><input type="checkbox" data-fade="${i}" ${step.fade ? "checked" : ""}> Fundido (fade) hacia el próximo paso</label>`;
+      <label class="step-fade"><input type="checkbox" data-fade="${i}" ${step.fade ? "checked" : ""}> Activar fade hacia el próximo paso</label>
+      <div class="step-fade"><label for="fadeTime${i}">Duración del fade</label><select id="fadeTime${i}" data-fade-seconds="${i}" ${step.fade ? "" : "disabled"}>${timeOptions(step.fadeSeconds || 0.5)}</select></div>`;
     $("effectSteps").appendChild(card);
   });
   $("effectSteps").querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
@@ -183,8 +188,12 @@ function renderEffectSteps() {
     effectSteps.splice(+b.dataset.remove, 1); renderEffectSteps();
   });
   $("effectSteps").querySelectorAll("[data-color]").forEach(el => el.oninput = () => effectSteps[+el.dataset.color].color = el.value);
-  $("effectSteps").querySelectorAll("[data-seconds]").forEach(el => el.onchange = () => effectSteps[+el.dataset.seconds].seconds = Math.max(1, Math.min(600, Number(el.value) || 1)));
-  $("effectSteps").querySelectorAll("[data-fade]").forEach(el => el.onchange = () => effectSteps[+el.dataset.fade].fade = el.checked);
+  $("effectSteps").querySelectorAll("[data-seconds]").forEach(el => el.onchange = () => effectSteps[+el.dataset.seconds].seconds = Number(el.value));
+  $("effectSteps").querySelectorAll("[data-fade]").forEach(el => el.onchange = () => {
+    const step = effectSteps[+el.dataset.fade]; step.fade = el.checked;
+    $("effectSteps").querySelector(`[data-fade-seconds="${el.dataset.fade}"]`).disabled = !el.checked;
+  });
+  $("effectSteps").querySelectorAll("[data-fade-seconds]").forEach(el => el.onchange = () => effectSteps[+el.dataset.fadeSeconds].fadeSeconds = Number(el.value));
 }
 function openEffects() {
   editor.hidden = false;
@@ -199,7 +208,7 @@ $("btnEffects").onclick = openEffects;
 $("btnCloseEffects").onclick = closeEffects;
 $("btnAddStep").onclick = () => {
   const last = effectSteps[effectSteps.length - 1];
-  effectSteps.push({ color:last.color, seconds:2, fade:false }); renderEffectSteps();
+  effectSteps.push({ color:last.color, seconds:1, fade:false, fadeSeconds:0.5 }); renderEffectSteps();
 };
 function stopEffect() {
   effectRunning = false;
@@ -218,9 +227,9 @@ async function playEffect() {
     for (let i = 0; i < effectSteps.length && effectRunning; i++) {
       const step = effectSteps[i], next = effectSteps[(i + 1) % effectSteps.length];
       const from = hexRgb(step.color), to = hexRgb(next.color);
-      const holdMs = Math.max(1, Number(step.seconds) || 1) * 1000;
+      const holdMs = Math.max(100, Number(step.seconds) || 1) * 1000;
       if (step.fade && effectSteps.length > 1) {
-        const fadeMs = Math.min(holdMs, 1000);
+        const fadeMs = Math.min(holdMs, Math.max(100, Number(step.fadeSeconds || 0.5) * 1000));
         const start = Date.now();
         while (effectRunning && Date.now() - start < fadeMs) {
           const t = Math.min(1, (Date.now() - start) / fadeMs);
