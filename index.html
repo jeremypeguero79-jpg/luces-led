@@ -34,6 +34,7 @@
 
 <div class="card">
   <button class="main" id="btnConnect">Conectar luces</button>
+  <button id="btnTune" hidden style="margin-top:8px;background:none;color:var(--mut);padding:8px">Las luces no responden? Cambiar combinacion</button>
   <div id="status">Sin conexion. Cierra la app LED LAMP antes de conectar.</div>
 </div>
 
@@ -85,6 +86,7 @@ async function send(bytes) {
   if (!cur || busy) return;
   busy = true;
   try {
+    try { localStorage.setItem("ledcombo", JSON.stringify({ c: cur.char.uuid, p: cur.proto })); } catch (e) {}
     const d = Uint8Array.from(bytes);
     const c = cur.char;
     if (c.properties.writeWithoutResponse && c.writeValueWithoutResponse) await c.writeValueWithoutResponse(d);
@@ -127,14 +129,19 @@ $("btnConnect").onclick = async () => {
       o.value = i; o.textContent = (i + 1) + ". canal " + cb.char.uuid.slice(4, 8) + " + " + PROTOS[cb.proto].name;
       sel.appendChild(o);
     });
-    $("tune").hidden = false;
-    cur = combos[0];
-    $("status").textContent = "Conectado a " + (device.name || "dispositivo") + ". Si no cambia, prueba otra combinacion abajo.";
+    let idx = 0, saved = null;
+    try { saved = JSON.parse(localStorage.getItem("ledcombo")); } catch (e) {}
+    if (saved) { const f = combos.findIndex(x => x.char.uuid === saved.c && x.proto === saved.p); if (f >= 0) idx = f; }
+    cur = combos[idx]; sel.value = idx;
+    $("tune").hidden = true; $("btnTune").hidden = false;
+    $("status").textContent = "Conectado a " + (device.name || "dispositivo");
+    apply();
   } catch (e) {
     $("status").textContent = "No se pudo conectar: " + e.message;
   }
 };
 
+$("btnTune").onclick = () => { $("tune").hidden = !$("tune").hidden; };
 $("combo").onchange = e => { cur = combos[+e.target.value]; log("Probando combinacion " + (+e.target.value + 1)); send(P().on); setTimeout(() => setRgb([255, 0, 0]), 300); };
 $("btnNext").onclick = () => {
   const i = (combos.indexOf(cur) + 1) % combos.length;
