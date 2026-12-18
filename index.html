@@ -40,6 +40,28 @@
   #welcome.leaving { opacity:0; transform:scale(.985); pointer-events:none; }
   #app { opacity:0; transform:translateY(12px); }
   #app.entering { opacity:1; transform:translateY(0); }
+  .editor-backdrop { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:14px; background:#05050bdc; backdrop-filter:blur(12px); opacity:0; transition:opacity .3s ease; }
+  .editor-backdrop.visible { opacity:1; }
+  .editor-panel { width:min(100%,560px); max-height: min(92dvh,850px); overflow:auto; padding:20px; border:1px solid #ffffff18; border-radius:24px; background:linear-gradient(155deg,#202033,#111119 72%); box-shadow:0 24px 90px #0009; transform:translateY(14px) scale(.985); transition:transform .3s ease; }
+  .editor-backdrop.visible .editor-panel { transform:translateY(0) scale(1); }
+  .editor-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .editor-kicker { color:#b9a9ff; font-size:10px; font-weight:700; letter-spacing:3px; }
+  .editor-head h2 { margin:5px 0 0; font-size:25px; }
+  .editor-close { width:40px; height:40px; padding:0; font-size:27px; background:#ffffff12; }
+  .editor-help { color:var(--mut); font-size:13px; line-height:1.6; margin:12px 0 18px; }
+  .effect-step { padding:13px; margin:10px 0; border:1px solid #ffffff14; border-radius:16px; background:#ffffff08; }
+  .step-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-weight:650; }
+  .step-remove { width:auto; padding:5px 10px; color:#ff9b9b; background:#ff55551a; font-size:12px; }
+  .step-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .step-fields label { margin:4px 0; }
+  .step-fields input[type=color] { height:42px; }
+  .step-fields input[type=number] { width:100%; padding:11px; border:1px solid #ffffff16; border-radius:10px; background:#2a2a38; color:var(--txt); font:inherit; }
+  .step-fade { display:flex; align-items:center; gap:9px; margin-top:12px; color:#d5d1e5; font-size:13px; }
+  .step-fade input { width:18px; height:18px; accent-color:var(--acc); }
+  .editor-add { margin-top:5px; border:1px dashed #9b87ff70; background:#7c5cff12; color:#c9bcff; }
+  .editor-actions { display:grid; grid-template-columns:.75fr 1.25fr; gap:9px; margin-top:16px; }
+  .editor-status { min-height:20px; margin-top:12px; color:var(--mut); font-size:12px; text-align:center; }
+  @media(max-width:420px) { .editor-panel { padding:16px; } .editor-head h2 { font-size:22px; } }
   @media (prefers-reduced-motion:reduce) {
     #welcome, #app { transition:none; }
   }
@@ -86,7 +108,25 @@
 </div>
 
 <div class="card">
-  <button id="btnRainbow">Arcoiris (efecto)</button>
+  <button class="main" id="btnEffects">Editar efectos</button>
+  <button id="btnRainbow" style="margin-top:8px">Arcoiris (efecto)</button>
+</div>
+
+<div id="effectsEditor" class="editor-backdrop" hidden>
+  <section class="editor-panel" role="dialog" aria-modal="true" aria-labelledby="effectsTitle">
+    <div class="editor-head">
+      <div><div class="editor-kicker">PERSONALIZACIÓN</div><h2 id="effectsTitle">Editor de efectos</h2></div>
+      <button id="btnCloseEffects" class="editor-close" aria-label="Cerrar">×</button>
+    </div>
+    <p class="editor-help">Crea una secuencia de colores. Cada paso tiene su propio tiempo y puedes elegir si quieres un fundido hacia el siguiente.</p>
+    <div id="effectSteps"></div>
+    <button id="btnAddStep" class="editor-add">＋ Añadir paso</button>
+    <div class="editor-actions">
+      <button id="btnStopEffect">Detener</button>
+      <button id="btnPlayEffect" class="main">▶ Reproducir efecto</button>
+    </div>
+    <div id="effectStatus" class="editor-status">Añade tus colores y configura cuánto dura cada paso.</div>
+  </section>
 </div>
 
 <div class="card"><div id="log"></div></div>
@@ -117,6 +157,89 @@ $("btnStart").onclick = () => {
     requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add("entering")));
   }, 450);
 };
+// Editor de secuencias de efectos
+let effectRunning = false, effectTimer = null, effectSteps = [
+  { color:"#ff0000", seconds:1, fade:true },
+  { color:"#0000ff", seconds:3, fade:false }
+];
+const editor = $("effectsEditor");
+function renderEffectSteps() {
+  $("effectSteps").innerHTML = "";
+  effectSteps.forEach((step, i) => {
+    const card = document.createElement("div");
+    card.className = "effect-step";
+    card.innerHTML = `
+      <div class="step-top"><span>Paso ${i + 1}</span><button class="step-remove" type="button" data-remove="${i}">Quitar</button></div>
+      <div class="step-fields">
+        <div><label>Color</label><input type="color" data-color="${i}" value="${step.color}"></div>
+        <div><label>Duración (segundos)</label><input type="number" data-seconds="${i}" min="1" max="600" step="1" value="${step.seconds}"></div>
+      </div>
+      <label class="step-fade"><input type="checkbox" data-fade="${i}" ${step.fade ? "checked" : ""}> Fundido (fade) hacia el próximo paso</label>`;
+    $("effectSteps").appendChild(card);
+  });
+  $("effectSteps").querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
+    if (effectSteps.length <= 1) { $("effectStatus").textContent = "Debe quedar al menos un paso."; return; }
+    effectSteps.splice(+b.dataset.remove, 1); renderEffectSteps();
+  });
+  $("effectSteps").querySelectorAll("[data-color]").forEach(el => el.oninput = () => effectSteps[+el.dataset.color].color = el.value);
+  $("effectSteps").querySelectorAll("[data-seconds]").forEach(el => el.onchange = () => effectSteps[+el.dataset.seconds].seconds = Math.max(1, Math.min(600, Number(el.value) || 1)));
+  $("effectSteps").querySelectorAll("[data-fade]").forEach(el => el.onchange = () => effectSteps[+el.dataset.fade].fade = el.checked);
+}
+function openEffects() {
+  editor.hidden = false;
+  requestAnimationFrame(() => editor.classList.add("visible"));
+}
+function closeEffects() {
+  if (effectRunning) stopEffect();
+  editor.classList.remove("visible");
+  setTimeout(() => editor.hidden = true, 300);
+}
+$("btnEffects").onclick = openEffects;
+$("btnCloseEffects").onclick = closeEffects;
+$("btnAddStep").onclick = () => {
+  const last = effectSteps[effectSteps.length - 1];
+  effectSteps.push({ color:last.color, seconds:2, fade:false }); renderEffectSteps();
+};
+function stopEffect() {
+  effectRunning = false;
+  if (effectTimer) clearTimeout(effectTimer);
+  effectTimer = null;
+  $("effectStatus").textContent = "Efecto detenido.";
+}
+function hexRgb(hex) { return [1,3,5].map(i => parseInt(hex.slice(i, i + 2), 16)); }
+function wait(ms) { return new Promise(resolve => { effectTimer = setTimeout(resolve, ms); }); }
+async function playEffect() {
+  if (!cur) { $("effectStatus").textContent = "Primero conecta tus luces."; return; }
+  if (effectRunning) return;
+  effectRunning = true;
+  $("effectStatus").textContent = "Reproduciendo secuencia…";
+  while (effectRunning) {
+    for (let i = 0; i < effectSteps.length && effectRunning; i++) {
+      const step = effectSteps[i], next = effectSteps[(i + 1) % effectSteps.length];
+      const from = hexRgb(step.color), to = hexRgb(next.color);
+      const holdMs = Math.max(1, Number(step.seconds) || 1) * 1000;
+      if (step.fade && effectSteps.length > 1) {
+        const fadeMs = Math.min(holdMs, 1000);
+        const start = Date.now();
+        while (effectRunning && Date.now() - start < fadeMs) {
+          const t = Math.min(1, (Date.now() - start) / fadeMs);
+          setRgb(from.map((v, k) => Math.round(v + (to[k] - v) * t)));
+          await wait(60);
+        }
+        if (!effectRunning) break;
+        setRgb(to);
+        await wait(Math.max(0, holdMs - fadeMs));
+      } else {
+        setRgb(from);
+        await wait(holdMs);
+      }
+    }
+  }
+}
+$("btnPlayEffect").onclick = playEffect;
+$("btnStopEffect").onclick = stopEffect;
+renderEffectSteps();
+
 const logs = [];
 const log = m => { logs.unshift(m); $("log").textContent = logs.slice(0, 25).join("\n"); };
 let combos = [], cur = null, rgb = [124, 92, 255], rainbow = null, busy = false;
