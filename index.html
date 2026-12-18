@@ -52,7 +52,10 @@
   .editor-help { color:var(--mut); font-size:13px; line-height:1.6; margin:12px 0 18px; }
   .effect-step { padding:13px; margin:10px 0; border:1px solid #ffffff14; border-radius:16px; background:#ffffff08; }
   .step-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-weight:650; }
-  .step-remove { width:auto; padding:5px 10px; color:#ff9b9b; background:#ff55551a; font-size:12px; }
+  .step-buttons { display:flex; gap:6px; }
+  .step-duplicate, .step-remove { width:auto; padding:5px 10px; font-size:12px; }
+  .step-duplicate { color:#c9bcff; background:#7c5cff20; }
+  .step-remove { color:#ff9b9b; background:#ff55551a; }
   .step-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .step-fields label { margin:4px 0; }
   .step-fields input[type=color] { height:42px; }
@@ -60,6 +63,19 @@
   .step-fade { display:flex; align-items:center; gap:9px; margin-top:12px; color:#d5d1e5; font-size:13px; }
   .step-fade input { width:18px; height:18px; accent-color:var(--acc); }
   .editor-add { margin-top:5px; border:1px dashed #9b87ff70; background:#7c5cff12; color:#c9bcff; }
+  .editor-save { margin-top:9px; background:linear-gradient(135deg,#7658e8,#5840b7); color:white; }
+  .saved-effects { margin-top:15px; padding:12px; border:1px solid #ffffff18; border-radius:14px; background:#ffffff08; }
+  .saved-effects-title { margin-bottom:9px; font-size:13px; font-weight:700; }
+  .saved-effects-list { display:grid; gap:8px; max-height:180px; overflow-y:auto; }
+  .saved-effects-empty { color:var(--mut); font-size:12px; text-align:center; padding:10px 4px; }
+  .saved-effect-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px; border-radius:10px; background:#ffffff0a; }
+  .saved-effect-name { font-size:13px; font-weight:650; overflow-wrap:anywhere; }
+  .saved-effect-meta { margin-top:2px; color:var(--mut); font-size:11px; }
+  .saved-effect-colors { display:flex; gap:4px; margin-top:6px; }
+  .saved-effect-colors i { display:block; width:13px; height:13px; border-radius:50%; border:1px solid #ffffff40; }
+  .saved-effect-buttons { display:flex; gap:5px; flex-shrink:0; }
+  .saved-effect-buttons button { width:auto; padding:6px 9px; font-size:11px; }
+  .saved-effect-buttons .saved-delete { color:#ffaaaa; background:#ff55551a; }
   .editor-actions { display:grid; grid-template-columns:.75fr 1.25fr; gap:9px; margin-top:16px; }
   .editor-status { min-height:20px; margin-top:12px; color:var(--mut); font-size:12px; text-align:center; }
   @media(max-width:420px) { .editor-panel { padding:16px; } .editor-head h2 { font-size:22px; } }
@@ -122,6 +138,8 @@
     <p class="editor-help">Crea una secuencia de colores. Cada paso tiene su propio tiempo y puedes elegir si quieres un fundido hacia el siguiente.</p>
     <div id="effectSteps"></div>
     <button id="btnAddStep" class="editor-add">＋ Añadir paso</button>
+    <button id="btnSaveEffect" class="editor-save">💾 Guardar efectos</button>
+    <div class="saved-effects"><div class="saved-effects-title">Mis efectos guardados</div><div id="savedEffectsList" class="saved-effects-list"><div class="saved-effects-empty">Todavía no has guardado efectos.</div></div></div>
     <div class="editor-actions">
       <button id="btnStopEffect">Detener</button>
       <button id="btnPlayEffect" class="main">▶ Reproducir efecto</button>
@@ -174,7 +192,7 @@ function renderEffectSteps() {
     const card = document.createElement("div");
     card.className = "effect-step";
     card.innerHTML = `
-      <div class="step-top"><span>Paso ${i + 1}</span><button class="step-remove" type="button" data-remove="${i}">Quitar</button></div>
+      <div class="step-top"><span>Paso ${i + 1}</span><div class="step-buttons"><button class="step-duplicate" type="button" data-duplicate="${i}">Duplicar</button><button class="step-remove" type="button" data-remove="${i}">Quitar</button></div></div>
       <div class="step-fields">
         <div><label>Color</label><input type="color" data-color="${i}" value="${step.color}"></div>
         <div><label>Duración del paso</label><select data-seconds="${i}">${timeOptions(step.seconds)}</select></div>
@@ -182,6 +200,12 @@ function renderEffectSteps() {
       <label class="step-fade"><input type="checkbox" data-fade="${i}" ${step.fade ? "checked" : ""}> Activar fade hacia el próximo paso</label>
       <div class="step-fade"><label for="fadeTime${i}">Duración del fade</label><select id="fadeTime${i}" data-fade-seconds="${i}" ${step.fade ? "" : "disabled"}>${timeOptions(step.fadeSeconds || 0.5)}</select></div>`;
     $("effectSteps").appendChild(card);
+  });
+  $("effectSteps").querySelectorAll("[data-duplicate]").forEach(b => b.onclick = () => {
+    const index = Number(b.dataset.duplicate);
+    effectSteps.splice(index + 1, 0, { ...effectSteps[index] });
+    renderEffectSteps();
+    $("effectStatus").textContent = "Paso duplicado. Ahora puedes cambiar su color o duración.";
   });
   $("effectSteps").querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
     if (effectSteps.length <= 1) { $("effectStatus").textContent = "Debe quedar al menos un paso."; return; }
@@ -248,6 +272,38 @@ async function playEffect() {
 }
 $("btnPlayEffect").onclick = playEffect;
 $("btnStopEffect").onclick = stopEffect;
+
+// Guardar los efectos en el almacenamiento local de este navegador.
+const SAVED_EFFECTS_KEY = "lucesLedSavedEffects";
+function readSavedEffects() {
+  try { const saved = JSON.parse(localStorage.getItem(SAVED_EFFECTS_KEY) || "[]"); return Array.isArray(saved) ? saved : []; }
+  catch (e) { return []; }
+}
+function renderSavedEffects() {
+  const list = $("savedEffectsList"), saved = readSavedEffects();
+  list.innerHTML = "";
+  if (!saved.length) { list.innerHTML = '<div class="saved-effects-empty">Todavía no has guardado efectos.</div>'; return; }
+  saved.forEach((effect, index) => {
+    const item = document.createElement("div"); item.className = "saved-effect-item";
+    const colors = effect.steps.map(s => s.color).slice(0, 5);
+    item.innerHTML = `<div class="saved-effect-info"><div class="saved-effect-name"></div><div class="saved-effect-meta">${effect.steps.length} pasos</div><div class="saved-effect-colors">${colors.map(color => `<i style="background:${color}"></i>`).join("")}</div></div><div class="saved-effect-buttons"><button type="button" class="saved-load">Abrir</button><button type="button" class="saved-delete">×</button></div>`;
+    item.querySelector(".saved-effect-name").textContent = effect.name;
+    item.querySelector(".saved-load").onclick = () => { stopEffect(); effectSteps = effect.steps.map(step => ({...step})); renderEffectSteps(); $("effectStatus").textContent = "Efecto cargado: " + effect.name; };
+    item.querySelector(".saved-delete").onclick = () => { const current = readSavedEffects(); current.splice(index, 1); localStorage.setItem(SAVED_EFFECTS_KEY, JSON.stringify(current)); renderSavedEffects(); $("effectStatus").textContent = "Efecto eliminado de tus guardados."; };
+    list.appendChild(item);
+  });
+}
+$("btnSaveEffect").onclick = () => {
+  const name = prompt("¿Qué nombre quieres ponerle a este efecto?", "Mi efecto");
+  if (name === null) return;
+  const cleanName = name.trim();
+  if (!cleanName) { $("effectStatus").textContent = "Escribe un nombre para guardar el efecto."; return; }
+  const saved = readSavedEffects();
+  saved.unshift({ name: cleanName, steps: effectSteps.map(step => ({...step})), savedAt: Date.now() });
+  try { localStorage.setItem(SAVED_EFFECTS_KEY, JSON.stringify(saved)); renderSavedEffects(); $("effectStatus").textContent = "¡Efecto guardado! Puedes abrirlo desde Mis efectos guardados."; }
+  catch (e) { $("effectStatus").textContent = "No se pudo guardar. El almacenamiento del navegador está lleno o bloqueado."; }
+};
+renderSavedEffects();
 renderEffectSteps();
 
 const logs = [];
