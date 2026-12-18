@@ -79,7 +79,6 @@
 </main>
 
 <script>
-$("btnStart").onclick = () => { $("welcome").hidden = true; $("app").hidden = false; };
 const SERVICES = ["fff0","ffe0","ffe5","ffd5","ffb0","fff5","ff00","ae00","18f0","1800","1801","ffd0","fe00","ffa0","ffc0","ffe1","ffd9"]
   .map(h => "0000" + h + "-0000-1000-8000-00805f9b34fb")
   .concat(["00010203-0405-0607-0809-0a0b0c0d1912","0000fee7-0000-1000-8000-00805f9b34fb"]);
@@ -93,6 +92,7 @@ const PROTOS = {
 };
 
 const $ = id => document.getElementById(id);
+$("btnStart").onclick = () => { $("welcome").hidden = true; $("app").hidden = false; };
 const logs = [];
 const log = m => { logs.unshift(m); $("log").textContent = logs.slice(0, 25).join("\n"); };
 let combos = [], cur = null, rgb = [124, 92, 255], rainbow = null, busy = false;
