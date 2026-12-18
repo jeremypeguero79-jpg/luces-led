@@ -36,6 +36,13 @@
   #welcome button { max-width:280px; padding:17px 22px; border:1px solid #c4b5fd55; border-radius:15px; background:linear-gradient(110deg,#8b70ff,#6848df); box-shadow:0 10px 34px #7c5cff40,inset 0 1px #ffffff35; font-size:15px; letter-spacing:.3px; }
   #welcome button::after { content:"  →"; margin-left:8px; }
   #welcome .footnote { position:absolute; bottom:25px; color:#666477; font-size:10px; letter-spacing:2px; text-transform:uppercase; }
+  #welcome, #app { transition:opacity .45s ease, transform .45s ease; }
+  #welcome.leaving { opacity:0; transform:scale(.985); pointer-events:none; }
+  #app { opacity:0; transform:translateY(12px); }
+  #app.entering { opacity:1; transform:translateY(0); }
+  @media (prefers-reduced-motion:reduce) {
+    #welcome, #app { transition:none; }
+  }
 </style>
 </head>
 <body>
@@ -99,7 +106,17 @@ const PROTOS = {
 };
 
 const $ = id => document.getElementById(id);
-$("btnStart").onclick = () => { $("welcome").hidden = true; $("app").hidden = false; };
+$("btnStart").onclick = () => {
+  const welcome = $("welcome"), app = $("app");
+  if (welcome.hidden) return;
+  $("btnStart").disabled = true;
+  welcome.classList.add("leaving");
+  window.setTimeout(() => {
+    welcome.hidden = true;
+    app.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add("entering")));
+  }, 450);
+};
 const logs = [];
 const log = m => { logs.unshift(m); $("log").textContent = logs.slice(0, 25).join("\n"); };
 let combos = [], cur = null, rgb = [124, 92, 255], rainbow = null, busy = false;
