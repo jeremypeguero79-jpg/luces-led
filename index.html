@@ -6,27 +6,26 @@
 <title>Control LED Bluetooth</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#0e0e14">
+<meta name="theme-color" content="#08080d">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  :root { --bg:#0e0e14; --card:#1a1a24; --txt:#f2f2f7; --mut:#8e8e9a; --acc:#7c5cff; }
+  :root { --bg:#08080d; --txt:#f4f4f8; --mut:#8b8b9b; --acc:#8b70ff; --line:#ffffff14; --ok:#3ddc97; --warn:#ffb04a; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; padding:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom)); background:var(--bg); color:var(--txt); font:16px/1.4 -apple-system,system-ui,sans-serif; }
-  h1 { font-size:20px; margin:0 0 12px; }
-  .card { background:var(--card); border-radius:16px; padding:14px; margin-bottom:12px; }
-  button { font:inherit; color:var(--txt); background:#2a2a38; border:0; border-radius:12px; padding:14px; width:100%; }
-  button.main { background:var(--acc); font-weight:600; }
-  button:active { opacity:.7; }
-  .row { display:flex; gap:8px; }
-  .row > * { flex:1; }
-  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-  .sw { height:48px; border-radius:12px; border:2px solid #0004; padding:0; }
-  label { display:block; color:var(--mut); font-size:14px; margin:8px 0 4px; }
-  input[type=range] { width:100%; }
-  input[type=color] { width:100%; height:52px; border:0; border-radius:12px; background:none; padding:0; }
-  #status { color:var(--mut); font-size:14px; margin-top:8px; min-height:20px; }
-  .warn { color:#ffb04a; font-size:14px; }
-  #log { font:12px/1.3 ui-monospace,monospace; color:var(--mut); white-space:pre-wrap; }
+  html { background:var(--bg); }
+  body { margin:0; padding:16px; padding-bottom:calc(24px + env(safe-area-inset-bottom)); min-height:100dvh; color:var(--txt); font:16px/1.45 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif; background:radial-gradient(1100px 560px at 50% -220px,#1d1745 0,#08080d 62%) fixed,var(--bg); }
+  button { font:inherit; color:var(--txt); background:#22222e; border:1px solid var(--line); border-radius:14px; padding:13px 16px; width:100%; cursor:pointer; transition:transform .12s,background .2s,border-color .2s,box-shadow .2s; }
+  button:hover { background:#2b2b3b; }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.5; }
+  button.main { background:linear-gradient(135deg,#8b70ff,#5b66ff); border-color:#b4a5ff55; font-weight:600; box-shadow:0 8px 24px #6b5cff40; }
+  button.main:hover { background:linear-gradient(135deg,#9a82ff,#6b76ff); }
+  button.ghost { background:none; color:var(--mut); border-color:transparent; }
+  .row { display:flex; gap:10px; } .row > * { flex:1; }
+  label { display:block; color:var(--mut); font-size:13px; margin:10px 0 6px; }
+  .warn { color:var(--warn); font-size:14px; }
+  .note { color:var(--mut); font-size:13px; line-height:1.55; }
+
+  /* Bienvenida y modo */
   #welcome { position:relative; isolation:isolate; overflow:hidden; min-height:calc(100dvh - 32px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:32px 24px; border:1px solid #ffffff12; border-radius:28px; background:radial-gradient(ellipse at 50% 38%,#252044 0%,#151520 48%,#0b0b10 100%); }
   #welcome::before,#welcome::after { content:""; position:absolute; z-index:-1; width:320px; height:320px; border:1px solid #a78bfa20; border-radius:50%; box-shadow:0 0 80px #7c5cff12,inset 0 0 70px #7c5cff0c; }
   #welcome::after { width:440px; height:440px; border-color:#ffffff0a; }
@@ -37,35 +36,103 @@
   #welcome button { max-width:280px; padding:17px 22px; border:1px solid #c4b5fd55; border-radius:15px; background:linear-gradient(110deg,#8b70ff,#6848df); box-shadow:0 10px 34px #7c5cff40,inset 0 1px #ffffff35; font-size:15px; letter-spacing:.3px; }
   #welcome button::after { content:"  →"; margin-left:8px; }
   #welcome .footnote { position:absolute; bottom:25px; color:#666477; font-size:10px; letter-spacing:2px; text-transform:uppercase; }
-  #welcome, #app { transition:opacity .45s ease, transform .45s ease; }
-  #welcome.leaving { opacity:0; transform:scale(.985); pointer-events:none; }
-  #app { opacity:0; transform:translateY(12px); }
-  #app.entering { opacity:1; transform:translateY(0); }
-  .editor-backdrop[hidden] { display:none !important; }
-  .editor-backdrop { pointer-events:none; position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:14px; background:#05050bdc; backdrop-filter:blur(12px); opacity:0; transition:opacity .3s ease; }
-  .editor-backdrop.visible { opacity:1; pointer-events:auto; }
-  .editor-panel { width:min(100%,560px); max-height: min(92dvh,850px); overflow:auto; padding:20px; border:1px solid #ffffff18; border-radius:24px; background:linear-gradient(155deg,#202033,#111119 72%); box-shadow:0 24px 90px #0009; transform:translateY(14px) scale(.985); transition:transform .3s ease; }
-  .editor-backdrop.visible .editor-panel { transform:translateY(0) scale(1); }
+  #welcome[hidden], #app[hidden] { display:none !important; }
+  #welcome, #roleSelect, #app { transition:opacity .4s ease; }
+  #welcome.leaving { opacity:0; pointer-events:none; }
+  #roleSelect[hidden] { display:none; }
+  #roleSelect { min-height:calc(100dvh - 32px); max-width:520px; margin:0 auto; display:flex; flex-direction:column; justify-content:center; gap:14px; opacity:0; }
+  #roleSelect.visible { opacity:1; }
+  #roleSelect .eyebrow { color:#b9a9ff; font-size:11px; font-weight:700; letter-spacing:4px; text-transform:uppercase; text-align:center; }
+  #roleSelect h1 { font-size:28px; text-align:center; margin:0 0 8px; letter-spacing:-.5px; }
+  .role-btn { position:relative; text-align:left; padding:20px; border-radius:18px; background:#15151e; }
+  .role-btn b { display:block; font-size:18px; margin-bottom:4px; }
+  .role-btn span { color:var(--mut); font-size:14px; line-height:1.5; }
+  .role-btn.detected { border-color:#8b70ff; background:linear-gradient(135deg,#2a2350,#15151e); }
+  .role-btn .tag { position:absolute; top:12px; right:12px; padding:3px 9px; border-radius:99px; background:#7c5cff; color:#fff; font-size:11px; font-weight:700; }
+
+  /* App */
+  #app { max-width:1040px; margin:0 auto; opacity:0; }
+  #app.entering { opacity:1; }
+  .top { display:flex; align-items:center; gap:10px; margin:2px 0 16px; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:650; font-size:19px; letter-spacing:-.3px; margin-right:auto; }
+  .brand .logo { width:34px; height:34px; display:grid; place-items:center; border-radius:11px; background:linear-gradient(135deg,#8b70ff,#5b8cff); box-shadow:0 6px 20px #6b5cff55; font-size:17px; }
+  .chip { padding:5px 12px; border-radius:99px; background:#7c5cff26; color:#cfc3ff; font-size:12px; font-weight:600; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:5px 12px; border-radius:99px; background:#ffffff0d; border:1px solid var(--line); font-size:12px; color:var(--mut); }
+  .pill i { width:8px; height:8px; border-radius:50%; background:#666; }
+  .pill.ok { color:#bdf5da; } .pill.ok i { background:var(--ok); box-shadow:0 0 10px var(--ok); }
+  .pill.warn { color:#ffd9a3; } .pill.warn i { background:var(--warn); box-shadow:0 0 10px var(--warn); }
+  .layout { display:grid; gap:14px; grid-template-columns:1fr; align-items:start; }
+  @media (min-width:900px) { .layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .card { background:linear-gradient(180deg,#171722,#111118); border:1px solid var(--line); border-radius:22px; padding:18px; margin-bottom:14px; box-shadow:0 14px 40px #0006; }
+  .layout .card { margin-bottom:0; }
+  .col { display:grid; gap:14px; }
+  .card h2 { margin:0 0 14px; font-size:11px; font-weight:700; letter-spacing:2.6px; text-transform:uppercase; color:#a99cff; }
+  #status { color:var(--mut); font-size:13px; margin-top:10px; min-height:18px; }
+
+  /* Rueda de color */
+  .wheel-wrap { position:relative; width:min(100%,300px); aspect-ratio:1; margin:4px auto 18px; }
+  #wheel { width:100%; height:100%; display:block; border-radius:50%; touch-action:none; cursor:crosshair; box-shadow:0 0 0 7px #ffffff0c,0 24px 60px #000a; }
+  #wheelMarker { position:absolute; left:50%; top:50%; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 2px #0008,0 4px 14px #000a; pointer-events:none; background:var(--c,#fff); }
+  .swatches { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:6px; }
+  .sw { width:38px; height:38px; padding:0; border-radius:50%; border:2px solid #ffffff2e; }
+  .sw:hover { transform:scale(1.12); }
+  .slider-head { display:flex; justify-content:space-between; align-items:center; margin:16px 0 8px; color:var(--mut); font-size:13px; }
+  .slider-head b { color:var(--txt); font-weight:600; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:10px; border-radius:99px; background:linear-gradient(90deg,#2a2a36,#f4f4f8); outline:none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:#fff; border:4px solid var(--acc); box-shadow:0 3px 12px #000a; }
+  input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:#fff; border:4px solid var(--acc); }
+  .power svg { width:18px; height:18px; vertical-align:-3px; margin-right:8px; }
+  .power { display:flex; align-items:center; justify-content:center; }
+  .power.on { background:linear-gradient(135deg,#1f6b4c,#14503a); border-color:#3ddc9755; }
+
+  /* Efectos */
+  .fx-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .fx { text-align:left; padding:14px; position:relative; overflow:hidden; }
+  .fx i { display:block; height:6px; border-radius:99px; margin-bottom:11px; background:var(--g); background-size:200% 100%; }
+  .fx b { display:block; font-size:15px; letter-spacing:-.2px; }
+  .fx span { display:block; font-size:12px; color:var(--mut); margin-top:2px; }
+  .fx.on { border-color:#b4a5ff; background:#2a2548; box-shadow:0 0 0 1px #b4a5ff,0 0 28px #7c5cff55; }
+  .fx.on i { animation:shimmer 1.1s linear infinite; }
+  @keyframes shimmer { to { background-position:-200% 0; } }
+  .fx-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .fx-warn { margin-top:12px; padding:10px 12px; border-radius:12px; background:#ffb04a14; border:1px solid #ffb04a33; color:#ffd9a3; font-size:12px; line-height:1.5; }
+
+  /* Conexion remota */
+  .remote-code { font:700 36px ui-monospace,Menlo,monospace; letter-spacing:9px; text-align:center; padding:14px 0 14px 9px; margin:10px 0; border-radius:14px; background:#ffffff0a; border:1px dashed #ffffff22; user-select:all; }
+  .remote-input { width:100%; padding:14px; border-radius:14px; border:1px solid var(--line); background:#1d1d28; color:var(--txt); font:700 24px ui-monospace,Menlo,monospace; letter-spacing:8px; text-align:center; text-transform:uppercase; margin:10px 0; }
+  select { width:100%; padding:12px; border-radius:12px; background:#22222e; color:var(--txt); border:1px solid var(--line); font:inherit; }
+  details summary { cursor:pointer; color:var(--mut); font-size:13px; }
+  #log { font:12px/1.4 ui-monospace,Menlo,monospace; color:var(--mut); white-space:pre-wrap; margin-top:8px; }
+
+  /* Editor de secuencias (dialog) */
+  dialog#effectsEditor { border:0; padding:0; background:transparent; color:var(--txt); width:min(100vw - 20px,560px); max-width:none; max-height:none; overflow:visible; }
+  dialog#effectsEditor::backdrop { background:#05050bdd; backdrop-filter:blur(10px); }
+  dialog#effectsEditor[open] .editor-panel { animation:popin .22s ease; }
+  @keyframes popin { from { opacity:0; transform:translateY(14px) scale(.985); } }
+  .editor-panel { max-height:92dvh; overflow:auto; padding:20px; border:1px solid #ffffff18; border-radius:24px; background:linear-gradient(155deg,#202033,#111119 72%); box-shadow:0 24px 90px #000a; }
   .editor-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .editor-kicker { color:#b9a9ff; font-size:10px; font-weight:700; letter-spacing:3px; }
-  .editor-head h2 { margin:5px 0 0; font-size:25px; }
-  .editor-close { width:40px; height:40px; padding:0; font-size:27px; background:#ffffff12; }
-  .editor-help { color:var(--mut); font-size:13px; line-height:1.6; margin:12px 0 18px; }
+  .editor-head h2 { margin:5px 0 0; font-size:24px; letter-spacing:-.4px; color:var(--txt); text-transform:none; letter-spacing:-.4px; }
+  .editor-close { width:40px; height:40px; padding:0; font-size:26px; line-height:1; background:#ffffff12; }
+  .editor-help { color:var(--mut); font-size:13px; line-height:1.6; margin:12px 0 10px; }
+  #seqPreview { height:10px; border-radius:99px; margin:0 0 6px; background:#333; }
   .effect-step { padding:13px; margin:10px 0; border:1px solid #ffffff14; border-radius:16px; background:#ffffff08; }
   .step-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-weight:650; }
   .step-buttons { display:flex; gap:6px; }
-  .step-duplicate, .step-remove { width:auto; padding:5px 10px; font-size:12px; }
+  .step-buttons button { width:auto; padding:5px 10px; font-size:12px; border-radius:10px; }
   .step-duplicate { color:#c9bcff; background:#7c5cff20; }
   .step-remove { color:#ff9b9b; background:#ff55551a; }
   .step-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .step-fields label { margin:4px 0; }
-  .step-fields input[type=color] { height:42px; }
-  .step-fields input[type=number] { width:100%; padding:11px; border:1px solid #ffffff16; border-radius:10px; background:#2a2a38; color:var(--txt); font:inherit; }
+  input[type=color] { width:100%; height:44px; border:0; border-radius:10px; background:none; padding:0; }
   .step-fade { display:flex; align-items:center; gap:9px; margin-top:12px; color:#d5d1e5; font-size:13px; }
-  .step-fade input { width:18px; height:18px; accent-color:var(--acc); }
+  .step-fade label { margin:0; }
+  .step-fade input[type=checkbox] { width:18px; height:18px; accent-color:var(--acc); }
   .editor-add { margin-top:5px; border:1px dashed #9b87ff70; background:#7c5cff12; color:#c9bcff; }
-  .editor-save { margin-top:9px; background:linear-gradient(135deg,#7658e8,#5840b7); color:white; }
-  .saved-effects { margin-top:15px; padding:12px; border:1px solid #ffffff18; border-radius:14px; background:#ffffff08; }
+  .save-row { display:grid; grid-template-columns:1fr auto; gap:9px; margin-top:12px; }
+  .save-row input { padding:12px; border-radius:12px; border:1px solid var(--line); background:#1d1d28; color:var(--txt); font:inherit; min-width:0; }
+  .save-row button { width:auto; }
+  .saved-effects { margin-top:14px; padding:12px; border:1px solid #ffffff18; border-radius:14px; background:#ffffff08; }
   .saved-effects-title { margin-bottom:9px; font-size:13px; font-weight:700; }
   .saved-effects-list { display:grid; gap:8px; max-height:180px; overflow-y:auto; }
   .saved-effects-empty { color:var(--mut); font-size:12px; text-align:center; padding:10px 4px; }
@@ -75,31 +142,15 @@
   .saved-effect-colors { display:flex; gap:4px; margin-top:6px; }
   .saved-effect-colors i { display:block; width:13px; height:13px; border-radius:50%; border:1px solid #ffffff40; }
   .saved-effect-buttons { display:flex; gap:5px; flex-shrink:0; }
-  .saved-effect-buttons button { width:auto; padding:6px 9px; font-size:11px; }
+  .saved-effect-buttons button { width:auto; padding:6px 10px; font-size:12px; border-radius:10px; }
   .saved-effect-buttons .saved-delete { color:#ffaaaa; background:#ff55551a; }
-  .editor-actions { display:grid; grid-template-columns:.75fr 1.25fr; gap:9px; margin-top:16px; }
+  .editor-actions { display:grid; grid-template-columns:.8fr 1.2fr; gap:10px; margin-top:16px; }
   .editor-status { min-height:20px; margin-top:12px; color:var(--mut); font-size:12px; text-align:center; }
-  #roleSelect[hidden] { display:none; }
-  #roleSelect { min-height:calc(100dvh - 32px); max-width:520px; margin:0 auto; display:flex; flex-direction:column; justify-content:center; gap:14px; opacity:0; transition:opacity .45s ease; }
-  #roleSelect.visible { opacity:1; }
-  #roleSelect .eyebrow { color:#b9a9ff; font-size:11px; font-weight:700; letter-spacing:4px; text-transform:uppercase; text-align:center; }
-  #roleSelect h1 { font-size:28px; text-align:center; margin:0 0 8px; letter-spacing:-.5px; }
-  .role-btn { position:relative; text-align:left; padding:20px; border:1px solid #ffffff18; border-radius:18px; background:#1a1a24; }
-  .role-btn b { display:block; font-size:18px; margin-bottom:4px; }
-  .role-btn span { color:var(--mut); font-size:14px; line-height:1.5; }
-  .role-btn.detected { border-color:#8b70ff; background:linear-gradient(135deg,#2a2350,#1a1a24); }
-  .role-btn .tag { position:absolute; top:12px; right:12px; padding:3px 9px; border-radius:99px; background:#7c5cff; color:#fff; font-size:11px; font-weight:700; }
-  .remote-code { font:700 36px ui-monospace,monospace; letter-spacing:9px; text-align:center; padding:14px 0 14px 9px; margin:8px 0; border-radius:14px; background:#ffffff0a; user-select:all; }
-  .remote-input { width:100%; padding:14px; border-radius:12px; border:1px solid #ffffff18; background:#2a2a38; color:var(--txt); font:700 24px ui-monospace,monospace; letter-spacing:8px; text-align:center; text-transform:uppercase; margin-bottom:8px; }
-  .remote-note { color:var(--mut); font-size:13px; line-height:1.5; }
-  .mode-chip { display:inline-block; margin:0 0 12px 8px; padding:3px 10px; border-radius:99px; background:#7c5cff30; color:#cfc3ff; font-size:12px; vertical-align:middle; }
-  @media(max-width:420px) { .editor-panel { padding:16px; } .editor-head h2 { font-size:22px; } }
-  @media (prefers-reduced-motion:reduce) {
-    #welcome, #app { transition:none; }
-  }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
+
 <section id="welcome">
   <div class="bulb">✦</div>
   <div class="eyebrow">SMART LIGHTING</div>
@@ -108,87 +159,106 @@
   <button class="main" id="btnStart">Entrar al panel</button>
   <div class="footnote">LIGHT • COLOR • ATMOSPHERE</div>
 </section>
+
 <section id="roleSelect" hidden>
   <div class="eyebrow">¿DESDE DÓNDE ESTÁS ENTRANDO?</div>
   <h1>Elige tu dispositivo</h1>
-  <button class="role-btn" id="roleAndroid" type="button"><b>📱 Android (tablet o celular)</b><span>Las luces están conectadas a este dispositivo por Bluetooth. Desde aquí te sale un código para que la computadora pueda controlarlas.</span></button>
+  <button class="role-btn" id="roleAndroid" type="button"><b>📱 Android (tablet o celular)</b><span>Las luces están conectadas a este dispositivo por Bluetooth. Aquí te sale un código para que la computadora pueda controlarlas.</span></button>
   <button class="role-btn" id="rolePc" type="button"><b>💻 Computadora</b><span>Controla las luces a distancia. Escribes el código que sale en tu tablet o celular y mandas los colores desde aquí.</span></button>
 </section>
+
 <main id="app" hidden>
-<h1 style="display:inline-block">💡 Control LED</h1><span class="mode-chip" id="modeChip"></span>
+  <header class="top">
+    <div class="brand"><div class="logo">💡</div>Luces LED</div>
+    <span class="chip" id="modeChip"></span>
+    <span class="pill off" id="connPill"><i></i><em id="connText" style="font-style:normal">Sin conectar</em></span>
+  </header>
 
-<div class="card" id="remoteHost" hidden>
-  <b>Control desde la computadora</b>
-  <div class="remote-note">Abre esta página en la computadora, elige "Computadora" y escribe este código. Deja esta pantalla abierta.</div>
-  <div class="remote-code" id="hostCode">······</div>
-  <div id="hostStatus" class="remote-note">Preparando…</div>
-</div>
+  <div class="layout">
+    <div class="col">
+      <div class="card" id="remoteHost" hidden>
+        <h2>Control desde la computadora</h2>
+        <div class="note">En la computadora abre esta página, elige "Computadora" y escribe este código. Deja esta pantalla abierta.</div>
+        <div class="remote-code" id="hostCode">······</div>
+        <div id="hostStatus" class="note">Preparando…</div>
+      </div>
 
-<div class="card" id="remoteClient" hidden>
-  <b>Conectar con la tablet</b>
-  <div class="remote-note">En la tablet abre la página, elige "Android" y mira el código de 6 letras.</div>
-  <input class="remote-input" id="codeInput" maxlength="6" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false">
-  <button class="main" id="btnRemoteConnect">Conectar con la tablet</button>
-  <div id="remoteStatus" class="remote-note" style="margin-top:8px">Sin conexión.</div>
-</div>
+      <div class="card" id="remoteClient" hidden>
+        <h2>Conectar con la tablet</h2>
+        <div class="note">En la tablet abre la página, elige "Android" y mira el código de 6 letras.</div>
+        <input class="remote-input" id="codeInput" maxlength="6" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="main" id="btnRemoteConnect">Conectar con la tablet</button>
+        <div id="remoteStatus" class="note" style="margin-top:10px">Sin conexión.</div>
+      </div>
 
-<div class="card" id="support" hidden>
-  <div class="warn">Este navegador no soporta Bluetooth web. En iPhone abre esta pagina con la app gratis <b>Bluefy</b>; en Android usa Chrome.</div>
-</div>
+      <div class="card" id="bleCard">
+        <h2>Conexión</h2>
+        <div class="warn" id="support" hidden style="margin-bottom:10px">Este navegador no soporta Bluetooth web. En iPhone abre esta página con la app gratis <b>Bluefy</b>; en Android usa Chrome.</div>
+        <button class="main" id="btnConnect">Conectar luces</button>
+        <div id="status">Sin conexión. Cierra la app LED LAMP antes de conectar.</div>
+        <button class="ghost" id="btnTune" hidden style="margin-top:6px;padding:8px">¿Las luces no responden? Cambiar combinación</button>
+        <div id="tune" hidden style="margin-top:8px">
+          <label>Si las luces no cambian, toca "Probar la siguiente" hasta que se pongan rojas</label>
+          <select id="combo"></select>
+          <button id="btnNext" style="margin-top:8px">Probar la siguiente</button>
+        </div>
+      </div>
 
-<div class="card" id="bleCard">
-  <button class="main" id="btnConnect">Conectar luces</button>
-  <button id="btnTune" hidden style="margin-top:8px;background:none;color:var(--mut);padding:8px">Las luces no responden? Cambiar combinacion</button>
-  <div id="status">Sin conexion. Cierra la app LED LAMP antes de conectar.</div>
-</div>
+      <div class="card">
+        <h2>Color</h2>
+        <div class="wheel-wrap"><canvas id="wheel"></canvas><div id="wheelMarker"></div></div>
+        <div class="swatches" id="presets"></div>
+        <div class="slider-head"><span>Brillo</span><b><span id="bv">100</span>%</b></div>
+        <input type="range" id="bright" min="1" max="100" value="100">
+        <div class="row" style="margin-top:16px">
+          <button class="power" id="btnOn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Encender</button>
+          <button class="power" id="btnOff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></svg>Apagar</button>
+        </div>
+      </div>
+    </div>
 
-<div class="card" id="tune" hidden>
-  <label>Combinacion (si las luces no cambian, toca "Probar la siguiente" hasta que se pongan rojas)</label>
-  <select id="combo" style="width:100%;padding:12px;border-radius:12px;background:#2a2a38;color:#f2f2f7;border:0;font:inherit"></select>
-  <button id="btnNext" style="margin-top:8px">Probar la siguiente</button>
-</div>
+    <div class="col">
+      <div class="card">
+        <h2>Efectos</h2>
+        <div class="fx-grid" id="fxGrid"></div>
+        <div class="fx-actions">
+          <button id="btnStopAll">■ Detener efecto</button>
+          <button class="main" id="btnEffects">✎ Mis secuencias</button>
+        </div>
+        <div class="fx-warn">⚠ Estrobo y Tormenta parpadean muy rápido. No los uses si eres sensible a las luces intermitentes.</div>
+      </div>
 
-<div class="card">
-  <div class="row">
-    <button id="btnOn">Encender</button>
-    <button id="btnOff">Apagar</button>
+      <div class="card">
+        <details><summary>Detalles técnicos</summary><div id="log"></div></details>
+      </div>
+    </div>
   </div>
-  <label>Color</label>
-  <input type="color" id="picker" value="#7c5cff">
-  <div class="grid" id="presets" style="margin-top:8px"></div>
-  <label>Brillo: <span id="bv">100</span>%</label>
-  <input type="range" id="bright" min="1" max="100" value="100">
-</div>
 
-<div class="card">
-  <button class="main" id="btnEffects">Editar efectos</button>
-  <button id="btnRainbow" style="margin-top:8px">Arcoiris (efecto)</button>
-</div>
-
-<div id="effectsEditor" class="editor-backdrop" hidden>
-  <section class="editor-panel" role="dialog" aria-modal="true" aria-labelledby="effectsTitle">
-    <div class="editor-head">
-      <div><div class="editor-kicker">PERSONALIZACIÓN</div><h2 id="effectsTitle">Editor de efectos</h2></div>
-      <button id="btnCloseEffects" class="editor-close" aria-label="Cerrar">×</button>
-    </div>
-    <p class="editor-help">Crea una secuencia de colores. Cada paso tiene su propio tiempo y puedes elegir si quieres un fundido hacia el siguiente.</p>
-    <div id="effectSteps"></div>
-    <button id="btnAddStep" class="editor-add">＋ Añadir paso</button>
-    <button id="btnSaveEffect" class="editor-save">💾 Guardar efectos</button>
-    <div class="saved-effects"><div class="saved-effects-title">Mis efectos guardados</div><div id="savedEffectsList" class="saved-effects-list"><div class="saved-effects-empty">Todavía no has guardado efectos.</div></div></div>
-    <div class="editor-actions">
-      <button id="btnStopEffect">Detener</button>
-      <button id="btnPlayEffect" class="main">▶ Reproducir efecto</button>
-    </div>
-    <div id="effectStatus" class="editor-status">Añade tus colores y configura cuánto dura cada paso.</div>
-  </section>
-</div>
-
-<div class="card"><div id="log"></div></div>
-<button id="btnChangeMode" style="background:none;color:var(--mut)">Cambiar modo (Android / Computadora)</button>
+  <button class="ghost" id="btnChangeMode" style="margin-top:14px">Cambiar modo (Android / Computadora)</button>
 </main>
 
+<dialog id="effectsEditor">
+  <div class="editor-panel">
+    <div class="editor-head">
+      <div><div class="editor-kicker">PERSONALIZACIÓN</div><h2>Mis secuencias</h2></div>
+      <button id="btnCloseEffects" class="editor-close" aria-label="Cerrar">×</button>
+    </div>
+    <p class="editor-help">Arma tu propia secuencia: elige colores, cuánto dura cada uno y si pasa suave (fade) al siguiente. Al terminar se repite.</p>
+    <div id="seqPreview"></div>
+    <div id="effectSteps"></div>
+    <button id="btnAddStep" class="editor-add">＋ Añadir paso</button>
+    <div class="save-row"><input id="effectName" placeholder="Nombre para guardarla" maxlength="40"><button id="btnSaveEffect" class="main">💾 Guardar</button></div>
+    <div class="saved-effects"><div class="saved-effects-title">Mis efectos guardados</div><div id="savedEffectsList" class="saved-effects-list"></div></div>
+    <div class="editor-actions">
+      <button id="btnStopEffect">■ Detener</button>
+      <button id="btnPlayEffect" class="main">▶ Reproducir</button>
+    </div>
+    <div id="effectStatus" class="editor-status">Añade tus colores y configura cuánto dura cada paso.</div>
+  </div>
+</dialog>
+
 <script>
+const $ = id => document.getElementById(id);
 const SERVICES = ["fff0","ffe0","ffe5","ffd5","ffb0","fff5","ff00","ae00","18f0","1800","1801","ffd0","fe00","ffa0","ffc0","ffe1","ffd9"]
   .map(h => "0000" + h + "-0000-1000-8000-00805f9b34fb")
   .concat(["00010203-0405-0607-0809-0a0b0c0d1912","0000fee7-0000-1000-8000-00805f9b34fb"]);
@@ -201,171 +271,37 @@ const PROTOS = {
   magic:  { name: "Magic",  color:(r,g,b)=>[0x31,r,g,b,0x00,0xF0,0x0F],      on:[0x71,0x23,0x0F], off:[0x71,0x24,0x0F] }
 };
 
-const $ = id => document.getElementById(id);
-$("btnStart").onclick = () => {
-  const welcome = $("welcome"), app = $("app");
-  if (welcome.hidden) return;
-  $("btnStart").disabled = true;
-  welcome.classList.add("leaving");
-  window.setTimeout(() => {
-    welcome.hidden = true;
-    const rs = $("roleSelect");
-    rs.hidden = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => rs.classList.add("visible")));
-  }, 450);
-};
-// Editor de secuencias de efectos
-let effectRunning = false, effectTimer = null, effectSteps = [
-  { color:"#ff0000", seconds:1, fade:true, fadeSeconds:0.5 },
-  { color:"#0000ff", seconds:3, fade:false, fadeSeconds:0.5 }
-];
-const effectTimeOptions = [0.1,0.2,0.3,0.5,0.75,1,1.5,2,3,5,10];
-function timeOptions(selected) {
-  return effectTimeOptions.map(v => `<option value="${v}" ${Number(selected)===v?"selected":""}>${v<1?Math.round(v*1000)+" ms":v+" s"}</option>`).join("");
-}
-const editor = $("effectsEditor");
-function renderEffectSteps() {
-  $("effectSteps").innerHTML = "";
-  effectSteps.forEach((step, i) => {
-    const card = document.createElement("div");
-    card.className = "effect-step";
-    card.innerHTML = `
-      <div class="step-top"><span>Paso ${i + 1}</span><div class="step-buttons"><button class="step-duplicate" type="button" data-duplicate="${i}">Duplicar</button><button class="step-remove" type="button" data-remove="${i}">Quitar</button></div></div>
-      <div class="step-fields">
-        <div><label>Color</label><input type="color" data-color="${i}" value="${step.color}"></div>
-        <div><label>Duración del paso</label><select data-seconds="${i}">${timeOptions(step.seconds)}</select></div>
-      </div>
-      <label class="step-fade"><input type="checkbox" data-fade="${i}" ${step.fade ? "checked" : ""}> Activar fade hacia el próximo paso</label>
-      <div class="step-fade"><label for="fadeTime${i}">Duración del fade</label><select id="fadeTime${i}" data-fade-seconds="${i}" ${step.fade ? "" : "disabled"}>${timeOptions(step.fadeSeconds || 0.5)}</select></div>`;
-    $("effectSteps").appendChild(card);
-  });
-  $("effectSteps").querySelectorAll("[data-duplicate]").forEach(b => b.onclick = () => {
-    const index = Number(b.dataset.duplicate);
-    effectSteps.splice(index + 1, 0, { ...effectSteps[index] });
-    renderEffectSteps();
-    $("effectStatus").textContent = "Paso duplicado. Ahora puedes cambiar su color o duración.";
-  });
-  $("effectSteps").querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
-    if (effectSteps.length <= 1) { $("effectStatus").textContent = "Debe quedar al menos un paso."; return; }
-    effectSteps.splice(+b.dataset.remove, 1); renderEffectSteps();
-  });
-  $("effectSteps").querySelectorAll("[data-color]").forEach(el => el.oninput = () => effectSteps[+el.dataset.color].color = el.value);
-  $("effectSteps").querySelectorAll("[data-seconds]").forEach(el => el.onchange = () => effectSteps[+el.dataset.seconds].seconds = Number(el.value));
-  $("effectSteps").querySelectorAll("[data-fade]").forEach(el => el.onchange = () => {
-    const step = effectSteps[+el.dataset.fade]; step.fade = el.checked;
-    $("effectSteps").querySelector(`[data-fade-seconds="${el.dataset.fade}"]`).disabled = !el.checked;
-  });
-  $("effectSteps").querySelectorAll("[data-fade-seconds]").forEach(el => el.onchange = () => effectSteps[+el.dataset.fadeSeconds].fadeSeconds = Number(el.value));
-}
-function openEffects() {
-  editor.hidden = false;
-  requestAnimationFrame(() => editor.classList.add("visible"));
-}
-function closeEffects() {
-  if (effectRunning) stopEffect();
-  editor.classList.remove("visible");
-  setTimeout(() => editor.hidden = true, 300);
-}
-$("btnEffects").onclick = openEffects;
-$("btnCloseEffects").onclick = closeEffects;
-$("btnAddStep").onclick = () => {
-  const last = effectSteps[effectSteps.length - 1];
-  effectSteps.push({ color:last.color, seconds:1, fade:false, fadeSeconds:0.5 }); renderEffectSteps();
-};
-function stopEffect() {
-  effectRunning = false;
-  if (effectTimer) clearTimeout(effectTimer);
-  effectTimer = null;
-  $("effectStatus").textContent = "Efecto detenido.";
-}
-function hexRgb(hex) { return [1,3,5].map(i => parseInt(hex.slice(i, i + 2), 16)); }
-function wait(ms) { return new Promise(resolve => { effectTimer = setTimeout(resolve, ms); }); }
-async function playEffect() {
-  if (mode === "remote") {
-    if (!(remoteConn && remoteConn.open)) { $("effectStatus").textContent = "Primero conecta con la tablet."; return; }
-    sendRemote({ t:"effect", steps: effectSteps });
-    $("effectStatus").textContent = "Efecto enviado a la tablet…";
-    return;
-  }
-  if (!cur) { $("effectStatus").textContent = "Primero conecta tus luces."; return; }
-  if (effectRunning) return;
-  effectRunning = true;
-  $("effectStatus").textContent = "Reproduciendo secuencia…";
-  while (effectRunning) {
-    for (let i = 0; i < effectSteps.length && effectRunning; i++) {
-      const step = effectSteps[i], next = effectSteps[(i + 1) % effectSteps.length];
-      const from = hexRgb(step.color), to = hexRgb(next.color);
-      const holdMs = Math.max(100, Number(step.seconds) || 1) * 1000;
-      if (step.fade && effectSteps.length > 1) {
-        const fadeMs = Math.min(holdMs, Math.max(100, Number(step.fadeSeconds || 0.5) * 1000));
-        const start = Date.now();
-        while (effectRunning && Date.now() - start < fadeMs) {
-          const t = Math.min(1, (Date.now() - start) / fadeMs);
-          setRgb(from.map((v, k) => Math.round(v + (to[k] - v) * t)));
-          await wait(60);
-        }
-        if (!effectRunning) break;
-        setRgb(to);
-        await wait(Math.max(0, holdMs - fadeMs));
-      } else {
-        setRgb(from);
-        await wait(holdMs);
-      }
-    }
-  }
-}
-$("btnPlayEffect").onclick = playEffect;
-$("btnStopEffect").onclick = () => {
-  if (mode === "remote") { sendRemote({ t:"stop" }); $("effectStatus").textContent = "Efecto detenido en la tablet."; }
-  else stopEffect();
-};
-
-// Guardar los efectos en el almacenamiento local de este navegador.
-const SAVED_EFFECTS_KEY = "lucesLedSavedEffects";
-function readSavedEffects() {
-  try { const saved = JSON.parse(localStorage.getItem(SAVED_EFFECTS_KEY) || "[]"); return Array.isArray(saved) ? saved : []; }
-  catch (e) { return []; }
-}
-function renderSavedEffects() {
-  const list = $("savedEffectsList"), saved = readSavedEffects();
-  list.innerHTML = "";
-  if (!saved.length) { list.innerHTML = '<div class="saved-effects-empty">Todavía no has guardado efectos.</div>'; return; }
-  saved.forEach((effect, index) => {
-    const item = document.createElement("div"); item.className = "saved-effect-item";
-    const colors = effect.steps.map(s => s.color).slice(0, 5);
-    item.innerHTML = `<div class="saved-effect-info"><div class="saved-effect-name"></div><div class="saved-effect-meta">${effect.steps.length} pasos</div><div class="saved-effect-colors">${colors.map(color => `<i style="background:${color}"></i>`).join("")}</div></div><div class="saved-effect-buttons"><button type="button" class="saved-load">Abrir</button><button type="button" class="saved-delete">×</button></div>`;
-    item.querySelector(".saved-effect-name").textContent = effect.name;
-    item.querySelector(".saved-load").onclick = () => { stopEffect(); effectSteps = effect.steps.map(step => ({...step})); renderEffectSteps(); $("effectStatus").textContent = "Efecto cargado: " + effect.name; };
-    item.querySelector(".saved-delete").onclick = () => { const current = readSavedEffects(); current.splice(index, 1); localStorage.setItem(SAVED_EFFECTS_KEY, JSON.stringify(current)); renderSavedEffects(); $("effectStatus").textContent = "Efecto eliminado de tus guardados."; };
-    list.appendChild(item);
-  });
-}
-$("btnSaveEffect").onclick = () => {
-  const name = prompt("¿Qué nombre quieres ponerle a este efecto?", "Mi efecto");
-  if (name === null) return;
-  const cleanName = name.trim();
-  if (!cleanName) { $("effectStatus").textContent = "Escribe un nombre para guardar el efecto."; return; }
-  const saved = readSavedEffects();
-  saved.unshift({ name: cleanName, steps: effectSteps.map(step => ({...step})), savedAt: Date.now() });
-  try { localStorage.setItem(SAVED_EFFECTS_KEY, JSON.stringify(saved)); renderSavedEffects(); $("effectStatus").textContent = "¡Efecto guardado! Puedes abrirlo desde Mis efectos guardados."; }
-  catch (e) { $("effectStatus").textContent = "No se pudo guardar. El almacenamiento del navegador está lleno o bloqueado."; }
-};
-renderSavedEffects();
-renderEffectSteps();
-
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const logs = [];
 const log = m => { logs.unshift(m); $("log").textContent = logs.slice(0, 25).join("\n"); };
-let combos = [], cur = null, rgb = [124, 92, 255], rainbow = null, busy = false;
 
-if (!navigator.bluetooth) $("support").hidden = false;
+// ---------- Estado general ----------
+let mode = "local";            // local = esta pantalla manda a las luces; remote = manda a la tablet
+let combos = [], cur = null, rgb = [255, 255, 255], busy = false, bleName = "";
+function setConn(kind, text) { $("connPill").className = "pill " + kind; $("connText").textContent = text; }
 
+// ---------- Colores ----------
+function hsvToRgb(h, s, v) {
+  const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [f(5), f(3), f(1)].map(x => Math.round(x * 255));
+}
+function rgbToHsv([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  return { h, s: mx ? d / mx : 0, v: mx };
+}
+const hexRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+
+// ---------- Envio a las luces ----------
 async function send(bytes) {
   if (!cur || busy) return;
   busy = true;
   try {
-    try { localStorage.setItem("ledcombo", JSON.stringify({ c: cur.char.uuid, p: cur.proto })); } catch (e) {}
-    const d = Uint8Array.from(bytes);
-    const c = cur.char;
+    lsSet("ledcombo", JSON.stringify({ c: cur.char.uuid, p: cur.proto }));
+    const d = Uint8Array.from(bytes), c = cur.char;
     if (c.properties.writeWithoutResponse && c.writeValueWithoutResponse) await c.writeValueWithoutResponse(d);
     else await c.writeValue(d);
   } catch (e) { log("Error al enviar: " + e.message); }
@@ -378,41 +314,260 @@ function apply() {
   const k = $("bright").value / 100;
   send(P().color(...rgb.map(c => Math.round(c * k))));
 }
-function setRgb(c) { rgb = c; $("picker").value = "#" + c.map(x => x.toString(16).padStart(2, "0")).join(""); apply(); }
+// setRgb: cambia el color actual (quiet = no mover el marcador de la rueda, para efectos rapidos)
+function setRgb(c, quiet) { rgb = c; if (!quiet) updateMarker(); apply(); }
+// userSetColor: color elegido por la persona, detiene los efectos
+function userSetColor(c) { if (mode !== "remote") stopAll(); else { remotePresetId = null; markPreset(null); } setRgb(c); }
 
+// ---------- Rueda de color ----------
+const wheel = $("wheel"), wctx = wheel.getContext("2d");
+function drawWheel() {
+  const css = wheel.clientWidth; if (!css) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3), w = Math.round(css * dpr);
+  wheel.width = wheel.height = w;
+  const img = wctx.createImageData(w, w), R = w / 2 - 1;
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const dx = x - w / 2 + .5, dy = y - w / 2 + .5, dist = Math.hypot(dx, dy), i = (y * w + x) * 4;
+    if (dist > R + 1) continue;
+    const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+    const [r, g, b] = hsvToRgb(hue, Math.min(1, dist / R), 1);
+    img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b;
+    img.data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, R + 1 - dist)));
+  }
+  wctx.putImageData(img, 0, 0);
+}
+function updateMarker() {
+  const { h, s } = rgbToHsv(rgb), R = 50 * s, a = h * Math.PI / 180;
+  const m = $("wheelMarker");
+  m.style.left = (50 + Math.cos(a) * R) + "%"; m.style.top = (50 + Math.sin(a) * R) + "%";
+  m.style.setProperty("--c", `rgb(${rgb})`);
+}
+function wheelPick(ev) {
+  const rect = wheel.getBoundingClientRect(), R = rect.width / 2;
+  const dx = ev.clientX - rect.left - R, dy = ev.clientY - rect.top - R;
+  const dist = Math.min(Math.hypot(dx, dy), R), hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  userSetColor(hsvToRgb(hue, dist / R, 1));
+}
+let wheelDown = false;
+wheel.addEventListener("pointerdown", e => { wheelDown = true; wheel.setPointerCapture(e.pointerId); wheelPick(e); });
+wheel.addEventListener("pointermove", e => { if (wheelDown) wheelPick(e); });
+const wheelUp = () => { wheelDown = false; };
+wheel.addEventListener("pointerup", wheelUp); wheel.addEventListener("pointercancel", wheelUp);
+let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { drawWheel(); updateMarker(); }, 150); });
+
+[["Rojo",[255,0,0]],["Naranja",[255,110,0]],["Amarillo",[255,210,0]],["Verde",[0,255,60]],["Cian",[0,255,255]],["Azul",[0,60,255]],["Morado",[160,32,240]],["Rosa",[255,40,140]],["Blanco",[255,255,255]]]
+.forEach(([n, c]) => {
+  const b = document.createElement("button");
+  b.className = "sw"; b.title = n; b.setAttribute("aria-label", n); b.style.background = `rgb(${c})`;
+  b.onclick = () => userSetColor(c);
+  $("presets").appendChild(b);
+});
+
+$("bright").oninput = e => { $("bv").textContent = e.target.value; apply(); };
+$("btnOn").onclick = () => mode === "remote" ? sendRemote({ t:"on" }) : (cur && send(P().on));
+$("btnOff").onclick = () => { if (mode === "remote") sendRemote({ t:"off" }); else { stopAll(); cur && send(P().off); } };
+
+// ---------- Efectos rapidos ("duros") ----------
+const PRESETS = [
+  { id:"estrobo",   name:"Estrobo",    sub:"Flash blanco brutal",   g:"linear-gradient(90deg,#fff,#222,#fff,#222)", ms:70,  f:n => n % 2 ? [0,0,0] : [255,255,255] },
+  { id:"arcoiris",  name:"Arcoíris",   sub:"Todos los colores",     g:"linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)", ms:40, f:n => hsvToRgb((n * 7) % 360, 1, 1) },
+  { id:"policia",   name:"Policía",    sub:"Rojo y azul a doble flash", g:"linear-gradient(90deg,#f00,#f00,#00f,#00f)", ms:90, f:n => [[255,0,0],[0,0,0],[255,0,0],[0,0,0],[0,0,255],[0,0,0],[0,0,255],[0,0,0]][n % 8] },
+  { id:"latido",    name:"Latido",     sub:"Corazón rojo",          g:"linear-gradient(90deg,#400,#f00,#400,#f00,#400)", ms:45, f:n => { const t = n % 26, v = [1,.8,.5,.2,0,0,.7,.5,.25,.05][t] || 0; return [Math.round(255 * v), 0, 0]; } },
+  { id:"fuego",     name:"Fuego",      sub:"Llamas vivas",          g:"linear-gradient(90deg,#f60,#ff0,#f30,#f90)", ms:80, f:() => { const v = .45 + Math.random() * .55; return [Math.round(255 * v), Math.round((30 + Math.random() * 110) * v), 0]; } },
+  { id:"tormenta",  name:"Tormenta",   sub:"Rayos en la noche",     g:"linear-gradient(90deg,#112,#46f,#fff,#112)", ms:60, f:(n, st) => { if (st.l > 0) { st.l--; return st.l % 2 ? [255,255,255] : [140,160,255]; } if (Math.random() < .07) { st.l = 1 + Math.floor(Math.random() * 4); return [255,255,255]; } return [8,0,55]; } },
+  { id:"disco",     name:"Disco",      sub:"Colores al azar",       g:"linear-gradient(90deg,#f0f,#0ff,#ff0,#f60)", ms:230, f:() => hsvToRgb(Math.random() * 360, 1, 1) },
+  { id:"neon",      name:"Neón",       sub:"Cortes fuertes",        g:"linear-gradient(90deg,#f0c,#0ff,#70f,#f05,#0f7)", ms:320, f:n => [[255,0,200],[0,255,255],[120,0,255],[255,0,80],[0,255,120]][n % 5] },
+  { id:"explosion", name:"Explosión",  sub:"Flash y brasas",        g:"linear-gradient(90deg,#fff,#fa0,#f30,#200)", ms:50, f:n => { const t = n % 44; if (t < 2) return [255,255,255]; const v = Math.max(0, 1 - (t - 2) / 36); return [Math.round(255 * v), Math.round(120 * v * v), 0]; } },
+  { id:"laser",     name:"Láser RGB",  sub:"Rojo, verde y azul",    g:"linear-gradient(90deg,#f00,#0f0,#00f)", ms:110, f:n => [[255,0,0],[0,255,0],[0,0,255]][n % 3] }
+];
+let presetTimer = null, presetId = null;
+function markPreset(id) { document.querySelectorAll(".fx").forEach(b => b.classList.toggle("on", b.dataset.id === id)); }
+function stopPreset() { if (presetTimer) clearInterval(presetTimer); presetTimer = null; presetId = null; markPreset(null); }
+function startPreset(id) {
+  const p = PRESETS.find(x => x.id === id); if (!p) return;
+  stopSequence(); stopPreset();
+  presetId = id; markPreset(id);
+  let n = 0; const st = {};
+  presetTimer = setInterval(() => setRgb(p.f(n++, st), true), p.ms);
+}
+let remotePresetId = null;
+PRESETS.forEach(p => {
+  const b = document.createElement("button");
+  b.className = "fx"; b.dataset.id = p.id; b.style.setProperty("--g", p.g);
+  b.innerHTML = `<i></i><b>${p.name}</b><span>${p.sub}</span>`;
+  b.onclick = () => {
+    if (mode === "remote") { remotePresetId = p.id; markPreset(p.id); sendRemote({ t:"preset", id:p.id }); return; }
+    if (presetId === p.id) { stopPreset(); return; }
+    startPreset(p.id);
+  };
+  $("fxGrid").appendChild(b);
+});
+function stopAll() { stopSequence(); stopPreset(); }
+$("btnStopAll").onclick = () => {
+  if (mode === "remote") { remotePresetId = null; markPreset(null); sendRemote({ t:"stop" }); } else stopAll();
+};
+
+// ---------- Secuencias propias (editor) ----------
+let effectSteps = [
+  { color:"#ff0000", seconds:1, fade:true, fadeSeconds:0.5 },
+  { color:"#0000ff", seconds:3, fade:false, fadeSeconds:0.5 }
+];
+let seqRunning = false, seqToken = 0, seqCancel = null;
+const effectTimeOptions = [0.1,0.2,0.3,0.5,0.75,1,1.5,2,3,5,10];
+const timeOptions = selected => effectTimeOptions.map(v => `<option value="${v}" ${Number(selected) === v ? "selected" : ""}>${v < 1 ? Math.round(v * 1000) + " ms" : v + " s"}</option>`).join("");
+const dlg = $("effectsEditor"), stepsBox = $("effectSteps");
+const setEffectStatus = t => { $("effectStatus").textContent = t; };
+
+function renderPreview() {
+  const cs = effectSteps.map(s => s.color);
+  $("seqPreview").style.background = cs.length > 1 ? `linear-gradient(90deg,${cs.join(",")})` : cs[0];
+}
+function renderEffectSteps() {
+  stepsBox.innerHTML = "";
+  effectSteps.forEach((step, i) => {
+    const card = document.createElement("div");
+    card.className = "effect-step";
+    card.innerHTML = `
+      <div class="step-top"><span>Paso ${i + 1}</span><div class="step-buttons"><button class="step-duplicate" type="button" data-act="dup" data-i="${i}">Duplicar</button><button class="step-remove" type="button" data-act="rm" data-i="${i}">Quitar</button></div></div>
+      <div class="step-fields">
+        <div><label>Color</label><input type="color" data-field="color" data-i="${i}" value="${step.color}"></div>
+        <div><label>Duración del paso</label><select data-field="seconds" data-i="${i}">${timeOptions(step.seconds)}</select></div>
+      </div>
+      <div class="step-fade"><input type="checkbox" id="fade${i}" data-field="fade" data-i="${i}" ${step.fade ? "checked" : ""}><label for="fade${i}">Pasar suave (fade) al siguiente color</label></div>
+      <div class="step-fade"><label for="fadeTime${i}">Duración del fade</label><select id="fadeTime${i}" data-field="fadeSeconds" data-i="${i}" ${step.fade ? "" : "disabled"}>${timeOptions(step.fadeSeconds || 0.5)}</select></div>`;
+    stepsBox.appendChild(card);
+  });
+  renderPreview();
+}
+// Eventos delegados: no se pierden aunque se redibujen los pasos
+stepsBox.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const i = +b.dataset.i;
+  if (b.dataset.act === "dup") { effectSteps.splice(i + 1, 0, { ...effectSteps[i] }); renderEffectSteps(); setEffectStatus("Paso duplicado. Cambia su color o duración."); }
+  else if (b.dataset.act === "rm") {
+    if (effectSteps.length <= 1) { setEffectStatus("Debe quedar al menos un paso."); return; }
+    effectSteps.splice(i, 1); renderEffectSteps();
+  }
+});
+function onStepField(e) {
+  const el = e.target.closest("[data-field]"); if (!el) return;
+  const step = effectSteps[+el.dataset.i]; if (!step) return;
+  const f = el.dataset.field;
+  if (f === "color") { step.color = el.value; renderPreview(); }
+  else if (f === "fade") { step.fade = el.checked; stepsBox.querySelector(`[data-field="fadeSeconds"][data-i="${el.dataset.i}"]`).disabled = !el.checked; }
+  else step[f] = Number(el.value);
+}
+stepsBox.addEventListener("input", onStepField);
+stepsBox.addEventListener("change", onStepField);
+
+$("btnEffects").onclick = () => { if (!dlg.open) dlg.showModal(); };
+$("btnCloseEffects").onclick = () => dlg.close();
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+$("btnAddStep").onclick = () => {
+  const last = effectSteps[effectSteps.length - 1];
+  effectSteps.push({ color:last.color, seconds:1, fade:false, fadeSeconds:0.5 });
+  renderEffectSteps();
+  stepsBox.lastElementChild.scrollIntoView({ block:"nearest", behavior:"smooth" });
+};
+
+function stopSequence() {
+  seqRunning = false; seqToken++;
+  if (seqCancel) { seqCancel(); seqCancel = null; }
+}
+const sleep = ms => new Promise(res => { const id = setTimeout(res, ms); seqCancel = () => { clearTimeout(id); res(); }; });
+async function playSequence(steps) {
+  stopPreset(); stopSequence();
+  const token = ++seqToken; seqRunning = true;
+  while (token === seqToken) {
+    for (let i = 0; i < steps.length && token === seqToken; i++) {
+      const step = steps[i], next = steps[(i + 1) % steps.length];
+      const from = hexRgb(step.color), to = hexRgb(next.color);
+      const holdMs = Math.max(100, (Number(step.seconds) || 1) * 1000);
+      if (step.fade && steps.length > 1) {
+        const fadeMs = Math.min(holdMs, Math.max(100, Number(step.fadeSeconds || 0.5) * 1000)), start = Date.now();
+        while (token === seqToken && Date.now() - start < fadeMs) {
+          const t = Math.min(1, (Date.now() - start) / fadeMs);
+          setRgb(from.map((v, k) => Math.round(v + (to[k] - v) * t)), true);
+          await sleep(60);
+        }
+        if (token !== seqToken) break;
+        setRgb(to, true);
+        await sleep(Math.max(0, holdMs - fadeMs));
+      } else { setRgb(from, true); await sleep(holdMs); }
+    }
+  }
+}
+$("btnPlayEffect").onclick = () => {
+  if (mode === "remote") {
+    if (!(remoteConn && remoteConn.open)) { setEffectStatus("Primero conecta con la tablet."); return; }
+    sendRemote({ t:"effect", steps: effectSteps });
+    setEffectStatus("Secuencia enviada a la tablet…"); return;
+  }
+  if (!cur) { setEffectStatus("Primero conecta tus luces."); return; }
+  setEffectStatus("Reproduciendo secuencia…");
+  playSequence(effectSteps.map(s => ({ ...s })));
+};
+$("btnStopEffect").onclick = () => {
+  if (mode === "remote") { sendRemote({ t:"stop" }); setEffectStatus("Detenido en la tablet."); }
+  else { stopAll(); setEffectStatus("Efecto detenido."); }
+};
+
+// Secuencias guardadas en este navegador
+const SAVED_KEY = "lucesLedSavedEffects";
+function readSaved() { try { const s = JSON.parse(lsGet(SAVED_KEY) || "[]"); return Array.isArray(s) ? s : []; } catch (e) { return []; } }
+function renderSaved() {
+  const list = $("savedEffectsList"), saved = readSaved();
+  list.innerHTML = "";
+  if (!saved.length) { list.innerHTML = '<div class="saved-effects-empty">Todavía no has guardado efectos.</div>'; return; }
+  saved.forEach((effect, index) => {
+    const item = document.createElement("div"); item.className = "saved-effect-item";
+    const colors = effect.steps.map(s => s.color).slice(0, 6);
+    item.innerHTML = `<div><div class="saved-effect-name"></div><div class="saved-effect-meta">${effect.steps.length} pasos</div><div class="saved-effect-colors">${colors.map(c => `<i style="background:${c}"></i>`).join("")}</div></div><div class="saved-effect-buttons"><button type="button" class="saved-load">Abrir</button><button type="button" class="saved-delete" aria-label="Eliminar">×</button></div>`;
+    item.querySelector(".saved-effect-name").textContent = effect.name;
+    item.querySelector(".saved-load").onclick = () => { effectSteps = effect.steps.map(s => ({ ...s })); renderEffectSteps(); $("effectName").value = effect.name; setEffectStatus("Efecto cargado: " + effect.name); };
+    item.querySelector(".saved-delete").onclick = () => { const cur2 = readSaved(); cur2.splice(index, 1); lsSet(SAVED_KEY, JSON.stringify(cur2)); renderSaved(); setEffectStatus("Efecto eliminado."); };
+    list.appendChild(item);
+  });
+}
+$("btnSaveEffect").onclick = () => {
+  const name = $("effectName").value.trim();
+  if (!name) { setEffectStatus("Escribe un nombre para guardar el efecto."); $("effectName").focus(); return; }
+  const saved = readSaved();
+  saved.unshift({ name, steps: effectSteps.map(s => ({ ...s })), savedAt: Date.now() });
+  lsSet(SAVED_KEY, JSON.stringify(saved));
+  renderSaved(); setEffectStatus("¡Efecto guardado!");
+};
+
+// ---------- Bluetooth ----------
+if (!navigator.bluetooth) $("support").hidden = false;
 $("btnConnect").onclick = async () => {
   try {
     $("status").textContent = "Buscando...";
     const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
-    device.addEventListener("gattserverdisconnected", () => { cur = null; $("status").textContent = "Desconectado"; pushStatus(); });
+    device.addEventListener("gattserverdisconnected", () => { cur = null; $("status").textContent = "Desconectado"; setConn("off", "Luces sin conectar"); pushStatus(); });
     log("Dispositivo: " + (device.name || "(sin nombre)"));
     const server = await device.gatt.connect();
     const chars = [];
     for (const s of await server.getPrimaryServices()) {
       for (const c of await s.getCharacteristics()) {
-        const p = Object.keys(c.properties).filter(k => c.properties[k]).join(",");
-        log("char " + c.uuid.slice(4, 8) + " (" + p + ")");
+        log("char " + c.uuid.slice(4, 8) + " (" + Object.keys(c.properties).filter(k => c.properties[k]).join(",") + ")");
         if (c.properties.write || c.properties.writeWithoutResponse) chars.push(c);
       }
     }
-    if (!chars.length) throw new Error("El dispositivo no tiene canales de escritura visibles. Manda el log.");
-    // Ordena: fff3 y ffe9 primero
+    if (!chars.length) throw new Error("El dispositivo no tiene canales de escritura visibles.");
     const rank = c => ["fff3", "ffe9"].includes(c.uuid.slice(4, 8)) ? 0 : 1;
     chars.sort((a, b) => rank(a) - rank(b));
     combos = [];
     for (const c of chars) for (const p of Object.keys(PROTOS)) combos.push({ char: c, proto: p });
     const sel = $("combo"); sel.innerHTML = "";
-    combos.forEach((cb, i) => {
-      const o = document.createElement("option");
-      o.value = i; o.textContent = (i + 1) + ". canal " + cb.char.uuid.slice(4, 8) + " + " + PROTOS[cb.proto].name;
-      sel.appendChild(o);
-    });
+    combos.forEach((cb, i) => { const o = document.createElement("option"); o.value = i; o.textContent = (i + 1) + ". canal " + cb.char.uuid.slice(4, 8) + " + " + PROTOS[cb.proto].name; sel.appendChild(o); });
     let idx = 0, saved = null;
-    try { saved = JSON.parse(localStorage.getItem("ledcombo")); } catch (e) {}
+    try { saved = JSON.parse(lsGet("ledcombo")); } catch (e) {}
     if (saved) { const f = combos.findIndex(x => x.char.uuid === saved.c && x.proto === saved.p); if (f >= 0) idx = f; }
     cur = combos[idx]; sel.value = idx;
     $("tune").hidden = true; $("btnTune").hidden = false;
     $("status").textContent = "Conectado a " + (device.name || "dispositivo");
+    setConn("ok", "Luces conectadas");
     bleName = device.name || "";
     pushStatus();
     apply();
@@ -420,61 +575,46 @@ $("btnConnect").onclick = async () => {
     $("status").textContent = "No se pudo conectar: " + e.message;
   }
 };
-
 $("btnTune").onclick = () => { $("tune").hidden = !$("tune").hidden; };
 $("combo").onchange = e => { cur = combos[+e.target.value]; log("Probando combinacion " + (+e.target.value + 1)); send(P().on); setTimeout(() => setRgb([255, 0, 0]), 300); };
-$("btnNext").onclick = () => {
-  const i = (combos.indexOf(cur) + 1) % combos.length;
-  $("combo").value = i; $("combo").onchange({ target: { value: i } });
+$("btnNext").onclick = () => { const i = (combos.indexOf(cur) + 1) % combos.length; $("combo").value = i; $("combo").onchange({ target: { value: i } }); };
+
+// ---------- Bienvenida y eleccion de modo ----------
+$("btnStart").onclick = () => {
+  const welcome = $("welcome"), rs = $("roleSelect");
+  if (welcome.hidden) return;
+  $("btnStart").disabled = true;
+  welcome.classList.add("leaving");
+  setTimeout(() => {
+    welcome.hidden = true; rs.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => rs.classList.add("visible")));
+  }, 400);
 };
+const isAndroid = /Android/i.test(navigator.userAgent);
+const detected = $(isAndroid ? "roleAndroid" : "rolePc");
+detected.classList.add("detected");
+detected.insertAdjacentHTML("afterbegin", '<div class="tag">Detectado</div>');
+$("roleSelect").insertBefore(detected, isAndroid ? $("rolePc") : $("roleAndroid"));
 
-$("btnOn").onclick = () => mode === "remote" ? sendRemote({ t:"on" }) : (cur && send(P().on));
-$("btnOff").onclick = () => mode === "remote" ? sendRemote({ t:"off" }) : (cur && send(P().off));
-$("bright").oninput = e => { $("bv").textContent = e.target.value; apply(); };
-$("picker").oninput = e => {
-  const h = e.target.value;
-  rgb = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  apply();
-};
-
-[["Rojo",[255,0,0]],["Verde",[0,255,0]],["Azul",[0,0,255]],["Morado",[160,32,240]],
- ["Cian",[0,255,255]],["Amarillo",[255,200,0]],["Rosa",[255,40,140]],["Blanco",[255,255,255]]]
-.forEach(([n, c]) => {
-  const b = document.createElement("button");
-  b.className = "sw"; b.title = n; b.style.background = `rgb(${c})`;
-  b.onclick = () => setRgb(c);
-  $("presets").appendChild(b);
-});
-
-let remoteRainbow = false;
-$("btnRainbow").onclick = () => {
-  if (mode === "remote") {
-    remoteRainbow = !remoteRainbow;
-    sendRemote({ t:"rainbow" });
-    $("btnRainbow").textContent = remoteRainbow ? "Detener arcoiris" : "Arcoiris (efecto)";
-    return;
-  }
-  if (rainbow) { clearInterval(rainbow); rainbow = null; $("btnRainbow").textContent = "Arcoiris (efecto)"; return; }
-  $("btnRainbow").textContent = "Detener arcoiris";
-  let h = 0;
-  rainbow = setInterval(() => {
-    const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1)))); };
-    rgb = [f(5), f(3), f(1)];
-    apply();
-    h = (h + 8) % 360;
-  }, 150);
-};
-
-// ===== Control remoto: computadora -> tablet -> luces =====
-// Usa PeerJS (WebRTC punto a punto). Solo el codigo de 6 letras pasa por el servidor publico de PeerJS.
-let mode = "local", peer = null, hostConn = null, remoteConn = null, bleName = "", wakeLock = null;
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", PEER_PREFIX = "lucesled-";
-const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-function newCode() {
-  const a = new Uint8Array(6); crypto.getRandomValues(a);
-  return Array.from(a, n => CODE_CHARS[n % CODE_CHARS.length]).join("");
+function enterApp(role) {
+  const rs = $("roleSelect"), app = $("app");
+  rs.classList.remove("visible");
+  setTimeout(() => {
+    rs.hidden = true; app.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add("entering")));
+    drawWheel(); updateMarker();
+    if (role === "android") startHost(); else startClient();
+  }, 300);
 }
+$("roleAndroid").onclick = () => enterApp("android");
+$("rolePc").onclick = () => enterApp("pc");
+$("btnChangeMode").onclick = () => location.reload();
+
+// ---------- Control remoto: computadora -> tablet -> luces ----------
+// PeerJS (WebRTC punto a punto). Por el servidor publico solo pasa el codigo de 6 letras.
+let peer = null, hostConn = null, remoteConn = null, wakeLock = null;
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", PEER_PREFIX = "lucesled-";
+function newCode() { const a = new Uint8Array(6); crypto.getRandomValues(a); return Array.from(a, n => CODE_CHARS[n % CODE_CHARS.length]).join(""); }
 function sendRemote(msg) { if (remoteConn && remoteConn.open) remoteConn.send(msg); }
 let rcTimer = null, rcLast = 0;
 function sendColorRemote() {
@@ -484,31 +624,12 @@ function sendColorRemote() {
 }
 function pushStatus() { if (hostConn && hostConn.open) hostConn.send({ t:"status", ble: !!cur, name: bleName }); }
 
-const isAndroid = /Android/i.test(navigator.userAgent);
-const detected = $(isAndroid ? "roleAndroid" : "rolePc");
-detected.classList.add("detected");
-detected.insertAdjacentHTML("afterbegin", '<div class="tag">Detectado</div>');
-if (isAndroid) $("roleSelect").insertBefore($("roleAndroid"), $("rolePc"));
-else $("roleSelect").insertBefore($("rolePc"), $("roleAndroid"));
-
-function enterApp(role) {
-  const rs = $("roleSelect"), app = $("app");
-  rs.classList.remove("visible");
-  setTimeout(() => {
-    rs.hidden = true; app.hidden = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add("entering")));
-    if (role === "android") startHost(); else startClient();
-  }, 300);
-}
-$("roleAndroid").onclick = () => enterApp("android");
-$("rolePc").onclick = () => enterApp("pc");
-$("btnChangeMode").onclick = () => location.reload();
-
-// ---- Tablet / celular (recibe ordenes y las manda a las luces) ----
+// Tablet / celular
 function startHost() {
   mode = "local";
   $("modeChip").textContent = "Android";
   $("remoteHost").hidden = false;
+  setConn("off", "Luces sin conectar");
   if (typeof Peer === "undefined") { $("hostStatus").textContent = "No se pudo cargar el control remoto. Revisa tu internet y recarga."; return; }
   openPeer(lsGet("lucesCode") || newCode());
   const keepAwake = async () => { try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} };
@@ -532,22 +653,21 @@ function openPeer(code) {
     else $("hostStatus").textContent = "Error del control remoto: " + e.type;
   });
 }
-function stopRainbowLocal() { if (rainbow) $("btnRainbow").onclick(); }
 function onRemoteMessage(m) {
   if (!m || typeof m !== "object") return;
   switch (m.t) {
     case "color":
       if (Array.isArray(m.rgb) && m.rgb.length === 3) {
-        if (effectRunning) stopEffect();
-        stopRainbowLocal();
+        stopAll();
         const b = Math.min(100, Math.max(1, +m.bright || 100));
         $("bright").value = b; $("bv").textContent = b;
         setRgb(m.rgb.map(x => Math.min(255, Math.max(0, x | 0))));
       }
       break;
     case "on": $("btnOn").onclick(); break;
-    case "off": if (effectRunning) stopEffect(); stopRainbowLocal(); $("btnOff").onclick(); break;
-    case "rainbow": if (effectRunning) stopEffect(); $("btnRainbow").onclick(); break;
+    case "off": stopAll(); cur && send(P().off); break;
+    case "preset": startPreset(String(m.id)); break;
+    case "stop": stopAll(); break;
     case "effect":
       if (Array.isArray(m.steps) && m.steps.length && m.steps.length <= 50) {
         const clean = m.steps.map(s => ({
@@ -556,22 +676,20 @@ function onRemoteMessage(m) {
           fade: !!s.fade,
           fadeSeconds: Math.min(60, Math.max(0.1, +s.fadeSeconds || 0.5))
         }));
-        if (effectRunning) stopEffect();
-        stopRainbowLocal();
-        effectSteps = clean; renderEffectSteps(); playEffect();
+        playSequence(clean);
       }
       break;
-    case "stop": if (effectRunning) stopEffect(); stopRainbowLocal(); break;
   }
 }
 
-// ---- Computadora (manda ordenes a la tablet) ----
+// Computadora
 function startClient() {
   mode = "remote";
   $("modeChip").textContent = "Computadora";
-  $("bleCard").hidden = true; $("tune").hidden = true; $("support").hidden = true;
+  $("bleCard").hidden = true; $("tune").hidden = true;
   $("remoteClient").hidden = false;
   $("codeInput").value = lsGet("lucesRemoteCode") || "";
+  setConn("off", "Sin tablet");
 }
 $("btnRemoteConnect").onclick = () => {
   const st = $("remoteStatus");
@@ -586,13 +704,17 @@ $("btnRemoteConnect").onclick = () => {
     const c = peer.connect(PEER_PREFIX + code, { reliable: true });
     remoteConn = c;
     timer = setTimeout(() => { if (!c.open) st.textContent = "No se pudo conectar. Revisa que la tablet tenga la página abierta en modo Android con ese código."; }, 15000);
-    c.on("open", () => { clearTimeout(timer); lsSet("lucesRemoteCode", code); st.textContent = "Conectado a la tablet ✓"; });
+    let gotStatus = false;
+    c.on("open", () => { clearTimeout(timer); lsSet("lucesRemoteCode", code); if (!gotStatus) { st.textContent = "Conectado a la tablet ✓"; setConn("warn", "Tablet conectada"); } });
     c.on("data", m => {
-      if (m && m.t === "status") st.textContent = m.ble
-        ? "Conectado a la tablet ✓ · Luces conectadas" + (m.name ? " (" + m.name + ")" : "")
-        : "Conectado a la tablet ✓ · Pero las luces no están conectadas: toca \"Conectar luces\" en la tablet.";
+      if (m && m.t === "status") {
+        gotStatus = true; clearTimeout(timer);
+        st.textContent = m.ble ? "Conectado a la tablet ✓ · Luces conectadas" + (m.name ? " (" + m.name + ")" : "")
+          : "Conectado a la tablet ✓ · Pero las luces no están conectadas: toca \"Conectar luces\" en la tablet.";
+        if (m.ble) setConn("ok", "Tablet y luces conectadas"); else setConn("warn", "Tablet sin luces");
+      }
     });
-    c.on("close", () => { st.textContent = "Se perdió la conexión con la tablet."; });
+    c.on("close", () => { st.textContent = "Se perdió la conexión con la tablet."; setConn("off", "Sin tablet"); });
   });
   peer.on("error", e => {
     clearTimeout(timer);
@@ -602,6 +724,9 @@ $("btnRemoteConnect").onclick = () => {
   });
 };
 $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("btnRemoteConnect").click(); });
+
+renderEffectSteps();
+renderSaved();
 </script>
 </body>
 </html>
