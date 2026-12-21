@@ -1050,7 +1050,7 @@ $("stAdd").onclick = () => {
 // --- auto-sincronizar con las secciones de la cancion ---
 // Musica subida: sin "partes" conocidas, asi que sigo cuanto suena de fuerte cada tramo
 function autoFillByEnergy(m) {
-  if (!m.peaks || !m.peaks.length) { stSet("No pude analizar esa música para auto-sincronizar."); return; }
+  if (!m.peaks || !m.peaks.length) { stSet("Todavía estoy dibujando la onda de tu música; espera un momento y vuelve a tocar Auto-sincronizar."); return; }
   pushUndo();
   const win = m.bpm ? 480 / m.bpm : 4, per = 20, n = Math.max(1, Math.ceil(m.duration / win)), en = [];
   for (let i = 0; i < n; i++) { const a = Math.floor(i * win * per), z = Math.min(m.peaks.length, Math.ceil((i + 1) * win * per)); let t = 0, c = 0; for (let j = a; j < z; j++) { t += m.peaks[j]; c++; } en.push(c ? t / c : 0); }
@@ -1112,17 +1112,27 @@ async function analyzeFile(file) {
   for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < w; j++) { const v = ch[i * w + j]; s += v * v; } const r = Math.sqrt(s / w); rms.push(r); if (r > mx) mx = r; }
   return { duration: buf.duration, peaks: rms.map(v => Math.round(Math.pow(v / (mx || 1), 0.7) * 99)) };
 }
+// Duracion rapida (solo metadatos) para poner la musica en la pista al instante
+function quickDuration(url) {
+  return new Promise((ok, no) => {
+    const a = new Audio(); a.preload = "metadata";
+    a.onloadedmetadata = () => ok(isFinite(a.duration) ? a.duration : 0); a.onerror = () => no(new Error("audio"));
+    a.src = url; setTimeout(() => ok(0), 4000);
+  });
+}
 $("musicFile").onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  stSet("Analizando tu música…");
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const t = { id: "u:" + Date.now(), name: f.name.replace(/\.[^.]+$/, ""), blob: f, url: URL.createObjectURL(f), duration: 0, peaks: [], bpm: null, sections: null, genre: "Mi música", added: Date.now() };
+  try { t.duration = await quickDuration(t.url); } catch (err) { URL.revokeObjectURL(t.url); stSet("No pude leer ese archivo de audio."); return; }
+  userTracks.push(t); rebuildMusicSel(); setMusic(t.id);          // ya esta en la pista, sin esperar el analisis
+  stSet("Música puesta. Dibujando la onda…");
+  persistTrack(t).then(() => { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }).catch(() => stSet("Ojo: no se pudo guardar en este dispositivo (se perderá al cerrar la app)."));
   try {
-    const info = await analyzeFile(f);
-    const t = { id: "u:" + Date.now(), name: f.name.replace(/\.[^.]+$/, ""), blob: f, url: URL.createObjectURL(f), duration: info.duration, peaks: info.peaks, bpm: null, sections: null, genre: "Mi música", added: Date.now() };
-    userTracks.push(t); rebuildMusicSel(); setMusic(t.id);
-    try { await persistTrack(t); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); stSet("Música guardada en tu lista. Siempre la vas a encontrar en \"Música\". Si sabes su BPM escríbelo para que los efectos se peguen al ritmo."); }
-    catch (err) { stSet("La música se cargó pero no se pudo guardar en este dispositivo (se perderá al cerrar la app)."); }
-  } catch (err) { stSet("No pude leer ese archivo de audio."); }
-  e.target.value = "";
+    const info = await analyzeFile(f);                           // onda y duracion exacta, en segundo plano
+    t.duration = info.duration || t.duration; t.peaks = info.peaks; await persistTrack(t).catch(() => {});
+    if (proj.musicId === t.id) renderStudio();
+    stSet("Música guardada en tu lista. Si sabes su BPM escríbelo para que los efectos se peguen al ritmo.");
+  } catch (err) { stSet("La música suena, pero no pude dibujar su onda (los efectos funcionan igual)."); }
 };
 $("bpmInput").onchange = e => { const t = curMusic(); if (t && isUserId(t.id)) { const v = +e.target.value; t.bpm = v >= 40 && v <= 240 ? v : null; persistTrack(t).catch(() => {}); renderStudio(); } };
 $("musicDel").onclick = async () => {
