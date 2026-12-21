@@ -148,6 +148,8 @@
   .editor-status { min-height:20px; margin-top:12px; color:var(--mut); font-size:12px; text-align:center; }
 
   /* Efectos propios dentro de la lista */
+  .fx.proj i { background:linear-gradient(90deg,#7c5cff,#ff3d9a,#2de2ff,#7c5cff); background-size:200% 100%; }
+  .fx.proj.paused { border-color:#ffb04a88; }
   .fx-sub { margin:16px 0 10px; font-size:11px; font-weight:700; letter-spacing:2.4px; text-transform:uppercase; color:#a99cff; }
   .fx-actions .wide { grid-column:1 / -1; }
 
@@ -274,6 +276,10 @@
           <div class="fx-sub">Mis efectos</div>
           <div class="fx-grid" id="myFxGrid"></div>
         </div>
+        <div id="projFxWrap" hidden>
+          <div class="fx-sub">Secuencia music</div>
+          <div class="fx-grid" id="projFxGrid"></div>
+        </div>
         <div class="fx-actions">
           <button id="btnStopAll">■ Detener efecto</button>
           <button id="btnEffects">✎ Crear efecto</button>
@@ -328,6 +334,7 @@
       <label class="filebtn">🎵 Subir mi música<input type="file" id="musicFile" accept="audio/*" hidden></label>
       <span id="bpmWrap" hidden><span class="note">BPM de tu canción:</span> <input class="st-num" id="bpmInput" type="number" min="40" max="240" placeholder="ej. 120"></span>
       <span id="musicInfo" class="note"></span>
+      <button type="button" class="filebtn" id="musicDel" hidden style="width:auto">🗑 Quitar esta música</button>
     </div>
 
     <div class="st-transport">
@@ -501,7 +508,7 @@ const PRESETS = [
   { id:"laser",     name:"Láser RGB",  sub:"Rojo, verde y azul",    g:"linear-gradient(90deg,#f00,#0f0,#00f)", ms:110, f:n => [[255,0,0],[0,255,0],[0,0,255]][n % 3] }
 ];
 let presetTimer = null, presetId = null;
-function markPreset(id) { document.querySelectorAll(".fx").forEach(b => b.classList.toggle("on", b.dataset.id === id)); }
+function markPreset(id) { document.querySelectorAll(".fx:not(.proj)").forEach(b => b.classList.toggle("on", b.dataset.id === id)); }
 function stopPreset() { if (presetTimer) clearInterval(presetTimer); presetTimer = null; presetId = null; markPreset(null); }
 function startPreset(id) {
   const p = PRESETS.find(x => x.id === id); if (!p) return;
@@ -516,6 +523,7 @@ PRESETS.forEach(p => {
   b.className = "fx"; b.dataset.id = p.id; b.style.setProperty("--g", p.g);
   b.innerHTML = `<i></i><b>${p.name}</b><span>${p.sub}</span>`;
   b.onclick = () => {
+    panelStopProj();
     if (mode === "remote") { remotePresetId = p.id; markPreset(p.id); sendRemote({ t:"preset", id:p.id }); return; }
     if (presetId === p.id) { stopPreset(); return; }
     startPreset(p.id);
@@ -524,6 +532,7 @@ PRESETS.forEach(p => {
 });
 function stopAll() { stopSequence(); stopPreset(); }
 $("btnStopAll").onclick = () => {
+  panelStopProj();
   if (mode === "remote") { remotePresetId = null; markPreset(null); sendRemote({ t:"stop" }); } else stopAll();
 };
 
@@ -637,6 +646,7 @@ const SAVED_KEY = "lucesLedSavedEffects";
 function readSaved() { try { const s = JSON.parse(lsGet(SAVED_KEY) || "[]"); return Array.isArray(s) ? s : []; } catch (e) { return []; } }
 const gradientOf = steps => { const cs = steps.map(s => s.color); return cs.length > 1 ? `linear-gradient(90deg,${cs.join(",")})` : cs[0]; };
 function playMy(e, id) {
+  panelStopProj();
   if (mode === "remote") { remotePresetId = id; markPreset(id); sendRemote({ t:"effect", steps: e.steps }); return; }
   if (!cur) { $("status").textContent = "Primero conecta tus luces."; return; }
   if (seqRunning && document.querySelector(`.fx.on[data-id="${id}"]`)) { stopAll(); return; }
@@ -871,15 +881,28 @@ $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("btnR
 const MUSIC = window.TRACKS || [];
 const studio = $("studio"), PROJ_KEY = "lucesLedProjects";
 const proj = { musicId: null, clips: [] };
-let uploaded = null, selId = null, armedItem = null, pps = 40, snapMode = "beat", undoSnap = null, clipSeq = 1;
+let selId = null, armedItem = null, pps = 40, snapMode = "beat", undoSnap = null, clipSeq = 1;
 let syncMs = Number(lsGet("lucesSync")) || 0;
 const musicEl = new Audio(); musicEl.preload = "auto";
-const T = { playing: false, t: 0, t0: 0, timer: null, raf: 0, active: undefined };
+const T = { proj: null, playing: false, t: 0, t0: 0, timer: null, raf: 0, active: undefined };
 const stSet = t => { $("stStatus").textContent = t; };
 const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ":" + (s - m * 60).toFixed(1).padStart(4, "0"); };
 const SEC_NAMES = { intro:"Intro", build:"Subida", drop:"Drop", break:"Pausa", outro:"Final" };
 
-const curMusic = () => (proj.musicId === "file" && uploaded) ? uploaded : (MUSIC.find(t => t.id === proj.musicId) || null);
+// Musicas subidas por el usuario: se guardan en IndexedDB de este dispositivo
+const userTracks = [];
+const allTracks = () => MUSIC.concat(userTracks);
+const isUserId = id => typeof id === "string" && id.startsWith("u:");
+const MDB = {
+  db: null,
+  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open("lucesLedMusic", 1); r.onupgradeneeded = () => r.result.createObjectStore("tracks", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction("tracks", mode), q = fn(t.objectStore("tracks")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); },
+  all() { return this.tx("readonly", st => st.getAll()); },
+  put(r) { return this.tx("readwrite", st => st.put(r)); },
+  del(id) { return this.tx("readwrite", st => st.delete(id)); }
+};
+const persistTrack = t => MDB.put({ id: t.id, name: t.name, blob: t.blob, duration: t.duration, peaks: t.peaks, bpm: t.bpm, added: t.added });
+const curMusic = () => allTracks().find(t => t.id === proj.musicId) || null;
 const curBpm = () => { const m = curMusic(); return m && m.bpm ? m.bpm : null; };
 const hasMusic = () => !!curMusic();
 const musicDur = () => { const m = curMusic(); return m ? m.duration : 0; };
@@ -1025,9 +1048,25 @@ $("stAdd").onclick = () => {
 };
 
 // --- auto-sincronizar con las secciones de la cancion ---
+// Musica subida: sin "partes" conocidas, asi que sigo cuanto suena de fuerte cada tramo
+function autoFillByEnergy(m) {
+  if (!m.peaks || !m.peaks.length) { stSet("No pude analizar esa música para auto-sincronizar."); return; }
+  pushUndo();
+  const win = m.bpm ? 480 / m.bpm : 4, per = 20, n = Math.max(1, Math.ceil(m.duration / win)), en = [];
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * win * per), z = Math.min(m.peaks.length, Math.ceil((i + 1) * win * per)); let t = 0, c = 0; for (let j = a; j < z; j++) { t += m.peaks[j]; c++; } en.push(c ? t / c : 0); }
+  const sorted = en.slice().sort((x, y) => x - y), lo = sorted[Math.floor(sorted.length * 0.33)], hi = sorted[Math.floor(sorted.length * 0.66)];
+  const pools = { low:["fuego", "latido"], mid:["policia", "laser", "neon"], high:["arcoiris", "disco", "explosion", "estrobo", "laser", "neon"] }, idx = { low:0, mid:0, high:0 }, clips = [];
+  en.forEach((e, i) => {
+    const k = e >= hi ? "high" : e >= lo ? "mid" : "low", pid = pools[k][idx[k]++ % pools[k].length], p = PRESETS.find(x => x.id === pid), st = i * win;
+    clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, st, Math.min(win, m.duration - st)));
+  });
+  proj.clips = clips; selId = null; renderStudio(); seekTo(0);
+  stSet("Listo: puse efectos fuertes donde la música suena fuerte y suaves donde baja." + (m.bpm ? "" : " Si escribes el BPM se pegan mejor al ritmo."));
+}
 function autoFill() {
   const m = curMusic();
-  if (!m || !m.sections || !m.bpm) { stSet("Para auto-sincronizar elige una de las pistas incluidas."); return; }
+  if (!m) { stSet("Primero elige una música."); return; }
+  if (!m.sections || !m.bpm) { autoFillByEnergy(m); return; }
   pushUndo(); const barSec = 240 / m.bpm;
   const pools = { intro:["latido", "fuego"], build:["policia", "laser", "estrobo"], drop:["arcoiris", "disco", "neon", "explosion", "estrobo", "laser"], break:["fuego", "latido"], outro:["fuego"] };
   const idx = {}, clips = [];
@@ -1047,17 +1086,20 @@ $("stAuto").onclick = autoFill;
 function rebuildMusicSel() {
   const sel = $("musicSel"); sel.innerHTML = '<option value="">Sin música</option>';
   MUSIC.forEach(t => sel.insertAdjacentHTML("beforeend", `<option value="${t.id}">${t.name} · ${t.genre} · ${t.bpm} BPM</option>`));
-  if (uploaded) sel.insertAdjacentHTML("beforeend", '<option value="file">Mi música (subida)</option>');
+  userTracks.forEach(t => { const o = document.createElement("option"); o.value = t.id; o.textContent = "🎵 " + t.name + " · mi música"; sel.appendChild(o); });
   sel.value = proj.musicId || "";
 }
 function updateMusicInfo() {
-  const m = curMusic(); $("bpmWrap").hidden = proj.musicId !== "file";
-  $("musicInfo").textContent = !m ? "" : proj.musicId === "file" ? `${uploaded.name} · ${fmt(m.duration)}` : `${m.bpm} BPM · ${fmt(m.duration)} · pista original incluida`;
+  const m = curMusic(), mine = isUserId(proj.musicId);
+  $("bpmWrap").hidden = !mine; $("musicDel").hidden = !mine;
+  if (mine && document.activeElement !== $("bpmInput")) $("bpmInput").value = m && m.bpm ? m.bpm : "";
+  $("musicInfo").textContent = !m ? "" : mine ? `${m.name} · ${fmt(m.duration)} · guardada en este dispositivo` : `${m.bpm} BPM · ${fmt(m.duration)} · pista original incluida`;
 }
 function setMusic(id) {
   stStop(); proj.musicId = id || null;
-  if (id === "file" && uploaded) musicEl.src = uploaded.url;
-  else if (id) musicEl.src = MUSIC.find(t => t.id === id).file;
+  const tr = id ? allTracks().find(t => t.id === id) : null;
+  if (id && !tr) { proj.musicId = null; id = null; }
+  if (tr) musicEl.src = tr.file || tr.url;
   else musicEl.removeAttribute("src");
   if (id) musicEl.load();
   $("musicSel").value = id || ""; renderStudio();
@@ -1075,14 +1117,28 @@ $("musicFile").onchange = async e => {
   stSet("Analizando tu música…");
   try {
     const info = await analyzeFile(f);
-    if (uploaded) URL.revokeObjectURL(uploaded.url);
-    uploaded = { name: f.name, url: URL.createObjectURL(f), duration: info.duration, peaks: info.peaks, bpm: null, sections: null };
-    rebuildMusicSel(); setMusic("file");
-    stSet("Música cargada. Si sabes su BPM escríbelo para que los efectos se peguen al ritmo. (La música subida no se guarda en las pistas guardadas.)");
+    const t = { id: "u:" + Date.now(), name: f.name.replace(/\.[^.]+$/, ""), blob: f, url: URL.createObjectURL(f), duration: info.duration, peaks: info.peaks, bpm: null, sections: null, genre: "Mi música", added: Date.now() };
+    userTracks.push(t); rebuildMusicSel(); setMusic(t.id);
+    try { await persistTrack(t); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); stSet("Música guardada en tu lista. Siempre la vas a encontrar en \"Música\". Si sabes su BPM escríbelo para que los efectos se peguen al ritmo."); }
+    catch (err) { stSet("La música se cargó pero no se pudo guardar en este dispositivo (se perderá al cerrar la app)."); }
   } catch (err) { stSet("No pude leer ese archivo de audio."); }
   e.target.value = "";
 };
-$("bpmInput").onchange = e => { if (uploaded) { const v = +e.target.value; uploaded.bpm = v >= 40 && v <= 240 ? v : null; renderStudio(); } };
+$("bpmInput").onchange = e => { const t = curMusic(); if (t && isUserId(t.id)) { const v = +e.target.value; t.bpm = v >= 40 && v <= 240 ? v : null; persistTrack(t).catch(() => {}); renderStudio(); } };
+$("musicDel").onclick = async () => {
+  const t = curMusic(); if (!t || !isUserId(t.id)) return;
+  if (!confirm("¿Quitar \"" + t.name + "\" de tu lista de música? Las secuencias guardadas con ella se quedarán sin música.")) return;
+  setMusic(null); const i = userTracks.indexOf(t); if (i >= 0) userTracks.splice(i, 1);
+  try { URL.revokeObjectURL(t.url); await MDB.del(t.id); } catch (err) {}
+  rebuildMusicSel(); renderProjects(); stSet("Música quitada.");
+};
+async function loadUserTracks() {
+  try {
+    const rows = await MDB.all();
+    rows.sort((a, b) => (a.added || 0) - (b.added || 0)).forEach(r => userTracks.push({ ...r, url: URL.createObjectURL(r.blob), sections: null, genre: "Mi música" }));
+  } catch (e) {}
+  rebuildMusicSel(); renderProjects();
+}
 
 // --- reproduccion ---
 function getT() { return !T.playing ? T.t : (hasMusic() ? musicEl.currentTime : T.t + (performance.now() - T.t0) / 1000); }
@@ -1125,18 +1181,18 @@ async function stPlay() {
   else T.t0 = performance.now();
   T.playing = true; T.active = undefined;
   T.timer = setInterval(tick, 25); T.raf = requestAnimationFrame(uiLoop);
-  $("stPlay").textContent = "⏸ Pausa";
+  $("stPlay").textContent = "⏸ Pausa"; markProj();
 }
 function stPause() {
   if (!T.playing) return;
   T.t = getT(); T.playing = false; musicEl.pause(); clearInterval(T.timer); cancelAnimationFrame(T.raf);
-  freezeLights(); $("stPlay").textContent = "▶ Seguir"; updatePlayhead(); stSet("En pausa. Toca Seguir para continuar desde aquí.");
+  freezeLights(); $("stPlay").textContent = "▶ Seguir"; updatePlayhead(); markProj(); stSet("En pausa. Toca Seguir para continuar desde aquí.");
 }
 function stStop() {
   const was = T.playing || T.t > 0;
   T.playing = false; clearInterval(T.timer); cancelAnimationFrame(T.raf); musicEl.pause();
   try { musicEl.currentTime = 0; } catch (e) {}
-  T.t = 0; T.active = undefined; $("stPlay").textContent = "▶ Reproducir"; updatePlayhead();
+  T.t = 0; T.active = undefined; T.proj = null; $("stPlay").textContent = "▶ Reproducir"; updatePlayhead(); markProj();
   if (was) lightsOff();
 }
 $("stPlay").onclick = stPlay;
@@ -1151,29 +1207,65 @@ $("syncRange").value = syncMs; $("syncVal").textContent = (syncMs > 0 ? "+" : ""
 $("syncRange").oninput = e => { syncMs = +e.target.value; $("syncVal").textContent = (syncMs > 0 ? "+" : "") + syncMs + " ms"; lsSet("lucesSync", String(syncMs)); };
 
 // --- pistas guardadas ---
+function loadProject(p) {
+  proj.clips = p.clips.map(c => ({ ...c, id: clipSeq++, steps: c.steps ? c.steps.map(s => ({ ...s })) : undefined }));
+  const found = p.musicId && allTracks().find(t => t.id === p.musicId);
+  setMusic(found ? p.musicId : null); selId = null; renderStudio(); $("projName").value = p.name;
+  if (p.musicId && !found) stSet("La música de esta pista (" + (p.musicName || "subida") + ") ya no está en tu lista. Elige otra.");
+  return !!found || !p.musicId;
+}
 const readProjects = () => { try { const p = JSON.parse(lsGet(PROJ_KEY) || "[]"); return Array.isArray(p) ? p : []; } catch (e) { return []; } };
 function renderProjects() {
+  renderProjFx();
   const list = $("projList"), all = readProjects(); list.innerHTML = "";
   if (!all.length) { list.innerHTML = '<div class="saved-effects-empty">Todavía no has guardado pistas.</div>'; return; }
   all.forEach((p, i) => {
     const row = document.createElement("div"); row.className = "saved-effect-item";
     row.innerHTML = '<div><div class="saved-effect-name"></div><div class="saved-effect-meta"></div></div><div class="saved-effect-buttons"><button type="button" class="saved-load">Abrir</button><button type="button" class="saved-delete" aria-label="Eliminar">×</button></div>';
     row.querySelector(".saved-effect-name").textContent = p.name;
-    row.querySelector(".saved-effect-meta").textContent = p.clips.length + " efectos" + (p.musicId ? " · " + ((MUSIC.find(t => t.id === p.musicId) || {}).name || "") : "");
-    row.querySelector(".saved-load").onclick = () => {
-      stStop(); proj.clips = p.clips.map(c => ({ ...c, id: clipSeq++, steps: c.steps ? c.steps.map(s => ({ ...s })) : undefined }));
-      const keep = p.musicId && MUSIC.find(t => t.id === p.musicId) ? p.musicId : null; setMusic(keep); selId = null; renderStudio(); $("projName").value = p.name; stSet("Pista abierta: " + p.name);
-    };
+    row.querySelector(".saved-effect-meta").textContent = p.clips.length + " efectos" + (p.musicId ? " · " + (((allTracks().find(t => t.id === p.musicId) || {}).name) || p.musicName || "música") : "");
+    row.querySelector(".saved-load").onclick = () => { stStop(); if (loadProject(p)) stSet("Pista abierta: " + p.name); };
     row.querySelector(".saved-delete").onclick = () => { const a = readProjects(); a.splice(i, 1); lsSet(PROJ_KEY, JSON.stringify(a)); renderProjects(); };
     list.appendChild(row);
   });
 }
 $("btnSaveProj").onclick = () => {
   const name = $("projName").value.trim(); if (!name) { stSet("Escribe un nombre para guardar la pista."); $("projName").focus(); return; }
-  const all = readProjects().filter(p => p.name !== name);
-  all.unshift({ name, musicId: proj.musicId === "file" ? null : proj.musicId, clips: proj.clips.map(c => ({ ...c })), savedAt: Date.now() });
-  lsSet(PROJ_KEY, JSON.stringify(all)); renderProjects(); stSet(proj.musicId === "file" ? "Pista guardada (la música que subiste no se guarda; vuelve a subirla al abrirla)." : "Pista guardada.");
+  const all = readProjects().filter(p => p.name !== name), m = curMusic();
+  all.unshift({ name, musicId: proj.musicId, musicName: m ? m.name : null, clips: proj.clips.map(c => ({ ...c })), savedAt: Date.now() });
+  lsSet(PROJ_KEY, JSON.stringify(all)); renderProjects(); stSet("Pista guardada con su música. También aparece en el panel, debajo de los efectos.");
 };
+
+// --- secuencias con musica en el panel de control ---
+function panelStopProj() { if (T.proj) { stStop(); } }
+function markProj() {
+  document.querySelectorAll(".fx.proj").forEach(b => {
+    const mine = T.proj && b.dataset.id === "proj:" + T.proj, paused = mine && !T.playing;
+    b.classList.toggle("on", !!mine && T.playing); b.classList.toggle("paused", !!paused);
+    const sp = b.querySelector("span"); sp.textContent = paused ? "⏸ En pausa · toca para seguir" : sp.dataset.base;
+  });
+}
+function renderProjFx() {
+  const all = readProjects(), grid = $("projFxGrid"); $("projFxWrap").hidden = !all.length; grid.innerHTML = "";
+  all.forEach(p => {
+    const b = document.createElement("button"); b.className = "fx proj"; b.dataset.id = "proj:" + p.savedAt;
+    b.innerHTML = "<i></i><b></b><span></span>"; b.querySelector("b").textContent = p.name;
+    const sp = b.querySelector("span"), mn = (allTracks().find(t => t.id === p.musicId) || {}).name || p.musicName;
+    sp.dataset.base = "🎵 " + (mn || "sin música") + " · " + p.clips.length + " efectos"; sp.textContent = sp.dataset.base;
+    b.onclick = () => playProj(p);
+    grid.appendChild(b);
+  });
+  markProj();
+}
+function playProj(p) {
+  const id = String(p.savedAt);
+  if (T.proj === id) { stPlay(); return; }
+  if (mode === "local" && !cur) { $("status").textContent = "Primero conecta tus luces."; return; }
+  if (mode === "remote" && !(remoteConn && remoteConn.open)) { $("status").textContent = "Primero conéctate a la tablet."; return; }
+  stStop(); stopAll();
+  if (!loadProject(p)) { $("status").textContent = "Esa secuencia perdió su música. Ábrela en Secuencias FX y elige otra."; return; }
+  T.proj = id; stPlay();
+}
 
 // --- abrir / cerrar el estudio ---
 $("btnStudio").onclick = () => { if (!studio.open) { studio.showModal(); rebuildMusicSel(); renderPalette(); renderProjects(); renderStudio(); } };
@@ -1188,6 +1280,7 @@ studio.addEventListener("keydown", e => {
 
 renderEffectSteps();
 renderSaved();
+loadUserTracks();
 </script>
 </body>
 </html>
