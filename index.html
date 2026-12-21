@@ -146,6 +146,55 @@
   .saved-effect-buttons .saved-delete { color:#ffaaaa; background:#ff55551a; }
   .editor-actions { display:grid; grid-template-columns:.8fr 1.2fr; gap:10px; margin-top:16px; }
   .editor-status { min-height:20px; margin-top:12px; color:var(--mut); font-size:12px; text-align:center; }
+
+  /* Efectos propios dentro de la lista */
+  .fx-sub { margin:16px 0 10px; font-size:11px; font-weight:700; letter-spacing:2.4px; text-transform:uppercase; color:#a99cff; }
+  .fx-actions .wide { grid-column:1 / -1; }
+
+  /* Estudio: Secuencias FX */
+  dialog#studio { border:0; padding:0; background:transparent; color:var(--txt); width:min(100vw - 12px,1120px); max-width:none; max-height:none; overflow:visible; }
+  dialog#studio::backdrop { background:#05050bee; backdrop-filter:blur(10px); }
+  dialog#studio[open] .editor-panel { animation:popin .22s ease; }
+  .st-panel { max-height:96dvh; }
+  .st-bar { display:grid; grid-template-columns:2fr 1.2fr 1fr; gap:10px; margin-top:14px; }
+  .st-ctl label { margin:0 0 5px; }
+  .st-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .filebtn { display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; background:#22222e; border:1px solid var(--line); cursor:pointer; font-size:14px; }
+  .filebtn:hover { background:#2b2b3b; }
+  .st-num { width:92px; padding:9px; border-radius:10px; border:1px solid var(--line); background:#1d1d28; color:var(--txt); font:inherit; }
+  .st-transport { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:14px; padding:10px; border-radius:16px; background:#0c0c13; border:1px solid var(--line); }
+  .st-transport button { width:auto; padding:10px 14px; }
+  .st-time { font:600 15px ui-monospace,Menlo,monospace; color:#d9d3ff; min-width:130px; text-align:center; margin:0 4px; }
+  .st-spacer { flex:1; }
+  .st-palette-title { margin:14px 0 6px; font-size:12px; color:var(--mut); }
+  .st-palette { display:flex; gap:8px; overflow-x:auto; padding:4px 2px 10px; scrollbar-width:thin; }
+  .chip-fx { width:auto; flex:0 0 auto; display:inline-flex; align-items:center; gap:8px; padding:8px 13px; border-radius:99px; font-size:13px; white-space:nowrap; }
+  .chip-fx i { width:22px; height:10px; border-radius:99px; background:#888; border:1px solid #ffffff44; }
+  .chip-fx.on { background:#2d2752; border-color:#b4a5ff; box-shadow:0 0 0 1px #b4a5ff,0 0 18px #7c5cff66; }
+  .tl-scroll { overflow-x:auto; overflow-y:hidden; border:1px solid var(--line); border-radius:16px; background:#0a0a10; -webkit-overflow-scrolling:touch; }
+  .tl-inner { position:relative; min-width:100%; padding-bottom:8px; --beat:40px; --bar:160px; }
+  .tl-ruler { position:relative; height:30px; border-bottom:1px solid var(--line); cursor:pointer; touch-action:pan-y; background:#0e0e16; }
+  .tick { position:absolute; top:0; bottom:0; width:1px; background:#ffffff26; pointer-events:none; }
+  .tick span { position:absolute; top:7px; left:5px; font-size:11px; color:var(--mut); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .track { position:relative; height:76px; margin:10px 0 0; background-color:#12121b; background-image:repeating-linear-gradient(90deg,#ffffff22 0 1px,transparent 1px var(--bar)),repeating-linear-gradient(90deg,#ffffff0e 0 1px,transparent 1px var(--beat)); }
+  .tl-tag { position:sticky; left:8px; z-index:4; display:inline-block; margin:6px 0 0 8px; padding:2px 9px; border-radius:99px; background:#000a; color:#d9d3ff; font-size:10px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; pointer-events:none; }
+  .clip { position:absolute; top:22px; bottom:6px; min-width:8px; border-radius:10px; border:1px solid #ffffff66; color:#fff; font-size:12px; font-weight:700; padding:5px 10px; overflow:hidden; white-space:nowrap; text-shadow:0 1px 3px #000c; box-shadow:0 4px 14px #0008; cursor:grab; user-select:none; touch-action:none; z-index:2; }
+  .clip.sel { outline:2px solid #fff; box-shadow:0 0 0 5px #7c5cff99,0 4px 14px #0008; z-index:3; }
+  .clip .rh { position:absolute; right:0; top:0; bottom:0; width:16px; cursor:ew-resize; background:linear-gradient(90deg,transparent,#000a); }
+  .clip .rh::after { content:""; position:absolute; right:5px; top:30%; bottom:30%; width:2px; border-radius:2px; background:#fff9; }
+  .mtrack svg { position:absolute; left:0; top:0; height:100%; display:block; pointer-events:none; }
+  .mtrack { cursor:pointer; }
+  .sec { position:absolute; top:0; bottom:0; border-left:2px dashed #ffffff55; padding:4px 6px; font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#ffffffcc; pointer-events:none; text-shadow:0 1px 3px #000; }
+  .mhint { position:absolute; inset:0; display:grid; place-items:center; color:var(--mut); font-size:13px; pointer-events:none; }
+  .playhead { position:absolute; top:0; bottom:0; width:2px; left:0; background:#fff; box-shadow:0 0 12px #fff,0 0 2px #fff; pointer-events:none; z-index:6; }
+  .playhead::before { content:""; position:absolute; top:0; left:-6px; border:7px solid transparent; border-top-color:#fff; border-bottom:0; }
+  .st-sel { margin-top:12px; padding:12px; border-radius:14px; background:#ffffff0a; border:1px solid #ffffff18; display:flex; gap:10px; align-items:end; flex-wrap:wrap; }
+  .st-sel .nm { font-weight:700; margin-right:auto; align-self:center; overflow-wrap:anywhere; }
+  .st-sel label { margin:0 0 4px; }
+  .st-sel button { width:auto; padding:10px 14px; }
+  .st-sel input[type=color] { width:56px; height:42px; }
+  .st-foot { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  @media (max-width:760px) { .st-bar, .st-foot { grid-template-columns:1fr; } .st-time { min-width:0; } }
   @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -221,9 +270,14 @@
       <div class="card">
         <h2>Efectos</h2>
         <div class="fx-grid" id="fxGrid"></div>
+        <div id="myFxWrap" hidden>
+          <div class="fx-sub">Mis efectos</div>
+          <div class="fx-grid" id="myFxGrid"></div>
+        </div>
         <div class="fx-actions">
           <button id="btnStopAll">■ Detener efecto</button>
-          <button class="main" id="btnEffects">✎ Mis secuencias</button>
+          <button id="btnEffects">✎ Crear efecto</button>
+          <button class="main wide" id="btnStudio">🎚 Secuencias FX · luces con música</button>
         </div>
         <div class="fx-warn">⚠ Estrobo y Tormenta parpadean muy rápido. No los uses si eres sensible a las luces intermitentes.</div>
       </div>
@@ -240,10 +294,10 @@
 <dialog id="effectsEditor">
   <div class="editor-panel">
     <div class="editor-head">
-      <div><div class="editor-kicker">PERSONALIZACIÓN</div><h2>Mis secuencias</h2></div>
+      <div><div class="editor-kicker">PERSONALIZACIÓN</div><h2>Crear efecto</h2></div>
       <button id="btnCloseEffects" class="editor-close" aria-label="Cerrar">×</button>
     </div>
-    <p class="editor-help">Arma tu propia secuencia: elige colores, cuánto dura cada uno y si pasa suave (fade) al siguiente. Al terminar se repite.</p>
+    <p class="editor-help">Arma tu propio efecto: elige colores, cuánto dura cada uno y si pasa suave (fade) al siguiente. Al terminar se repite. Cuando lo guardes aparece en "Mis efectos" y lo puedes usar en Secuencias FX.</p>
     <div id="seqPreview"></div>
     <div id="effectSteps"></div>
     <button id="btnAddStep" class="editor-add">＋ Añadir paso</button>
@@ -257,6 +311,72 @@
   </div>
 </dialog>
 
+<dialog id="studio">
+  <div class="editor-panel st-panel">
+    <div class="editor-head">
+      <div><div class="editor-kicker">LUCES + MÚSICA</div><h2>Secuencias FX</h2></div>
+      <button id="btnCloseStudio" class="editor-close" aria-label="Cerrar">×</button>
+    </div>
+
+    <div class="st-bar">
+      <div class="st-ctl"><label for="musicSel">Música</label><select id="musicSel"></select></div>
+      <div class="st-ctl"><label for="snapSel">Ajuste al colocar</label>
+        <select id="snapSel"><option value="beat">Cada tiempo</option><option value="half">Cada 2 tiempos</option><option value="bar">Cada compás</option><option value="s05">Cada 0.5 s</option><option value="free">Libre</option></select></div>
+      <div class="st-ctl"><label for="zoom">Zoom</label><input type="range" id="zoom" min="12" max="160" value="40"></div>
+    </div>
+    <div class="st-row">
+      <label class="filebtn">🎵 Subir mi música<input type="file" id="musicFile" accept="audio/*" hidden></label>
+      <span id="bpmWrap" hidden><span class="note">BPM de tu canción:</span> <input class="st-num" id="bpmInput" type="number" min="40" max="240" placeholder="ej. 120"></span>
+      <span id="musicInfo" class="note"></span>
+    </div>
+
+    <div class="st-transport">
+      <button id="stStop" aria-label="Detener">■</button>
+      <button id="stPlay" class="main">▶ Reproducir</button>
+      <span class="st-time" id="stTime">0:00.0 / 0:00.0</span>
+      <span class="st-spacer"></span>
+      <button id="stAdd">＋ En el cursor</button>
+      <button id="stAuto">✨ Auto-sincronizar</button>
+      <button id="stUndo">↶ Deshacer</button>
+      <button id="stClear">Vaciar</button>
+    </div>
+
+    <div class="st-palette-title">Efectos: toca uno y luego toca la pista de efectos donde quieras ponerlo. Arrastra para moverlo y estira el borde derecho para alargarlo.</div>
+    <div class="st-palette" id="stPalette"></div>
+
+    <div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner">
+      <div class="tl-ruler" id="tlRuler"></div>
+      <div class="track" id="trackFx"></div>
+      <div class="track mtrack" id="trackMusic"></div>
+      <div class="playhead" id="playhead"></div>
+    </div></div>
+
+    <div class="st-sel" id="selPanel" hidden>
+      <div class="nm" id="selName"></div>
+      <div><label for="selStart">Empieza (s)</label><input class="st-num" id="selStart" type="number" step="0.05" min="0"></div>
+      <div><label for="selDur">Dura (s)</label><input class="st-num" id="selDur" type="number" step="0.05" min="0.2"></div>
+      <div id="selColorWrap" hidden><label for="selColor">Color</label><input type="color" id="selColor"></div>
+      <button id="selDup">Duplicar</button>
+      <button id="selDel" style="color:#ff9b9b">Quitar</button>
+    </div>
+
+    <div class="st-foot">
+      <div>
+        <label for="syncRange">Sincronía de las luces: <b id="syncVal">0 ms</b></label>
+        <input type="range" id="syncRange" min="-400" max="600" step="10" value="0">
+        <div class="note" style="margin-top:6px">Si las luces llegan tarde a la música, súbelo para adelantarlas. Es normal necesitarlo cuando mandas las luces desde la computadora.</div>
+      </div>
+      <div>
+        <label for="projName">Guardar esta pista</label>
+        <div class="save-row"><input id="projName" placeholder="Nombre" maxlength="40"><button id="btnSaveProj" class="main">💾 Guardar</button></div>
+        <div class="saved-effects-list" id="projList" style="margin-top:8px"></div>
+      </div>
+    </div>
+    <div id="stStatus" class="editor-status">Elige una música o empieza a colocar efectos.</div>
+  </div>
+</dialog>
+
+<script src="audio/tracks.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const SERVICES = ["fff0","ffe0","ffe5","ffd5","ffb0","fff5","ff00","ae00","18f0","1800","1801","ffd0","fe00","ffa0","ffc0","ffe1","ffd9"]
@@ -515,9 +635,30 @@ $("btnStopEffect").onclick = () => {
 // Secuencias guardadas en este navegador
 const SAVED_KEY = "lucesLedSavedEffects";
 function readSaved() { try { const s = JSON.parse(lsGet(SAVED_KEY) || "[]"); return Array.isArray(s) ? s : []; } catch (e) { return []; } }
+const gradientOf = steps => { const cs = steps.map(s => s.color); return cs.length > 1 ? `linear-gradient(90deg,${cs.join(",")})` : cs[0]; };
+function playMy(e, id) {
+  if (mode === "remote") { remotePresetId = id; markPreset(id); sendRemote({ t:"effect", steps: e.steps }); return; }
+  if (!cur) { $("status").textContent = "Primero conecta tus luces."; return; }
+  if (seqRunning && document.querySelector(`.fx.on[data-id="${id}"]`)) { stopAll(); return; }
+  playSequence(e.steps.map(s => ({ ...s }))); markPreset(id);
+}
+function renderMyFx() {
+  const saved = readSaved(), grid = $("myFxGrid");
+  $("myFxWrap").hidden = !saved.length; grid.innerHTML = "";
+  saved.forEach(e => {
+    const id = "my:" + e.savedAt, b = document.createElement("button");
+    b.className = "fx"; b.dataset.id = id; b.style.setProperty("--g", gradientOf(e.steps));
+    b.innerHTML = "<i></i><b></b><span></span>";
+    b.querySelector("b").textContent = e.name; b.querySelector("span").textContent = e.steps.length + " pasos · mío";
+    b.onclick = () => playMy(e, id);
+    grid.appendChild(b);
+  });
+  if (typeof renderPalette === "function") renderPalette();
+}
 function renderSaved() {
   const list = $("savedEffectsList"), saved = readSaved();
   list.innerHTML = "";
+  renderMyFx();
   if (!saved.length) { list.innerHTML = '<div class="saved-effects-empty">Todavía no has guardado efectos.</div>'; return; }
   saved.forEach((effect, index) => {
     const item = document.createElement("div"); item.className = "saved-effect-item";
@@ -724,6 +865,326 @@ $("btnRemoteConnect").onclick = () => {
   });
 };
 $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("btnRemoteConnect").click(); });
+
+
+// ===== Estudio: Secuencias FX (pista de efectos + pista de música) =====
+const MUSIC = window.TRACKS || [];
+const studio = $("studio"), PROJ_KEY = "lucesLedProjects";
+const proj = { musicId: null, clips: [] };
+let uploaded = null, selId = null, armedItem = null, pps = 40, snapMode = "beat", undoSnap = null, clipSeq = 1;
+let syncMs = Number(lsGet("lucesSync")) || 0;
+const musicEl = new Audio(); musicEl.preload = "auto";
+const T = { playing: false, t: 0, t0: 0, timer: null, raf: 0, active: undefined };
+const stSet = t => { $("stStatus").textContent = t; };
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ":" + (s - m * 60).toFixed(1).padStart(4, "0"); };
+const SEC_NAMES = { intro:"Intro", build:"Subida", drop:"Drop", break:"Pausa", outro:"Final" };
+
+const curMusic = () => (proj.musicId === "file" && uploaded) ? uploaded : (MUSIC.find(t => t.id === proj.musicId) || null);
+const curBpm = () => { const m = curMusic(); return m && m.bpm ? m.bpm : null; };
+const hasMusic = () => !!curMusic();
+const musicDur = () => { const m = curMusic(); return m ? m.duration : 0; };
+const clipsEnd = () => proj.clips.reduce((a, c) => Math.max(a, c.start + c.dur), 0);
+const timelineEnd = () => Math.max(musicDur(), clipsEnd());
+const studioLen = () => Math.max(30, Math.ceil(Math.max(musicDur(), clipsEnd() + 4)));
+function snapStep() {
+  const bpm = curBpm(), beat = bpm ? 60 / bpm : null;
+  switch (snapMode) { case "beat": return beat || 0.5; case "half": return beat ? beat * 2 : 1; case "bar": return beat ? beat * 4 : 2; case "s05": return 0.5; default: return 0; }
+}
+const snap = t => { const s = snapStep(); return s ? Math.round(t / s) * s : t; };
+const round2 = v => Math.round(v * 100) / 100;
+
+// --- paleta de efectos ---
+function paletteItems() {
+  const items = PRESETS.map(p => ({ key:"preset:" + p.id, kind:"preset", ref:p.id, name:p.name, g:p.g }));
+  readSaved().forEach(e => items.push({ key:"seq:" + e.savedAt, kind:"seq", ref:"my:" + e.savedAt, name:e.name, g:gradientOf(e.steps), steps:e.steps }));
+  [["Rojo","#ff0000"],["Verde","#00ff3c"],["Azul","#003cff"],["Blanco","#ffffff"],["Rosa","#ff288c"]].forEach(([n, c]) => items.push({ key:"color:" + c, kind:"color", ref:c, name:n, g:c, color:c }));
+  items.push({ key:"off:off", kind:"off", ref:"off", name:"Apagado", g:"#000" });
+  return items;
+}
+function renderPalette() {
+  const box = $("stPalette"); if (!box) return;
+  box.innerHTML = "";
+  paletteItems().forEach(it => {
+    const b = document.createElement("button"); b.type = "button";
+    b.className = "chip-fx" + (armedItem && armedItem.key === it.key ? " on" : "");
+    b.innerHTML = "<i></i><span></span>"; b.querySelector("i").style.background = it.g; b.querySelector("span").textContent = it.name;
+    b.onclick = () => {
+      armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
+      stSet(armedItem ? `"${it.name}" listo: toca la pista de efectos donde lo quieras (o usa "En el cursor").` : "Efecto soltado.");
+    };
+    box.appendChild(b);
+  });
+}
+const defaultDur = it => it.kind === "seq" ? Math.max(2, it.steps.reduce((a, s) => a + (+s.seconds || 1), 0)) : (curBpm() ? 480 / curBpm() : 4);
+const makeClip = (it, start, dur) => ({ id: clipSeq++, kind: it.kind, ref: it.ref, name: it.name, g: it.g, start: Math.max(0, round2(start)), dur: Math.max(0.2, round2(dur)),
+  steps: it.steps ? it.steps.map(s => ({ ...s })) : undefined, color: it.color });
+const pushUndo = () => { undoSnap = JSON.stringify(proj.clips); };
+function placeClip(it, t) {
+  pushUndo(); const c = makeClip(it, snap(t), defaultDur(it));
+  proj.clips.push(c); selId = c.id; renderStudio();
+  stSet(`"${c.name}" colocado en ${fmt(c.start)}. Arrástralo para moverlo o estira su borde derecho.`);
+}
+
+// --- dibujo de la linea de tiempo ---
+function renderRuler(len) {
+  const r = $("tlRuler"); r.innerHTML = "";
+  const step = [1, 2, 5, 10, 15, 30, 60].find(s => s * pps >= 70) || 60;
+  for (let s = 0; s <= len; s += step) {
+    const d = document.createElement("div"); d.className = "tick"; d.style.left = s * pps + "px";
+    d.innerHTML = "<span>" + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + "</span>"; r.appendChild(d);
+  }
+}
+function renderClips() {
+  const box = $("trackFx"); box.innerHTML = '<span class="tl-tag">Efectos</span>';
+  proj.clips.forEach(c => {
+    const el = document.createElement("div"); el.className = "clip" + (c.id === selId ? " sel" : ""); el.dataset.id = c.id;
+    el.style.left = c.start * pps + "px"; el.style.width = Math.max(8, c.dur * pps) + "px"; el.style.background = c.g;
+    el.innerHTML = "<span></span><i class='rh'></i>"; el.firstChild.textContent = c.name;
+    bindClip(el, c); box.appendChild(el);
+  });
+}
+function renderMusicTrack() {
+  const box = $("trackMusic"), m = curMusic();
+  box.innerHTML = '<span class="tl-tag">' + (m ? "Música" : "Música") + "</span>";
+  if (!m) { box.insertAdjacentHTML("beforeend", '<div class="mhint">Sin música · elige una arriba o sube tu archivo</div>'); return; }
+  if (m.peaks && m.peaks.length) {
+    const n = m.peaks.length; let top = "", bot = "";
+    for (let i = 0; i < n; i++) { const h = Math.max(1, m.peaks[i]) / 2.1; top += i + "," + (50 - h) + " "; bot = i + "," + (50 + h) + " " + bot; }
+    box.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" style="width:${m.duration * pps}px"><polygon points="0,50 ${top} ${n},50 ${bot}" fill="#7c5cff" fill-opacity=".85" stroke="#b9a9ff" stroke-width=".4" vector-effect="non-scaling-stroke"/></svg>`);
+  }
+  if (m.sections && m.bpm) m.sections.forEach(s => {
+    const d = document.createElement("div"); d.className = "sec"; d.style.left = s.bar * 240 / m.bpm * pps + "px"; d.textContent = SEC_NAMES[s.type] || s.type; box.appendChild(d);
+  });
+}
+function renderStudio() {
+  const len = studioLen(), bpm = curBpm(), beatPx = pps * (bpm ? 60 / bpm : 1);
+  const inner = $("tlInner");
+  inner.style.width = Math.ceil(len * pps) + "px";
+  inner.style.setProperty("--beat", beatPx + "px"); inner.style.setProperty("--bar", beatPx * 4 + "px");
+  renderRuler(len); renderClips(); renderMusicTrack(); renderSel(); updatePlayhead(); updateMusicInfo();
+}
+
+// --- clips: arrastrar / estirar ---
+function bindClip(el, c) {
+  el.addEventListener("pointerdown", e => {
+    e.stopPropagation(); e.preventDefault();
+    selId = c.id; document.querySelectorAll(".clip").forEach(x => x.classList.toggle("sel", x === el)); renderSel();
+    const resize = e.target.classList.contains("rh"), x0 = e.clientX, s0 = c.start, d0 = c.dur;
+    let before = JSON.stringify(proj.clips), moved = false;
+    el.setPointerCapture(e.pointerId);
+    const mv = ev => {
+      const dt = (ev.clientX - x0) / pps; if (Math.abs(ev.clientX - x0) > 3) moved = true;
+      if (resize) { const end = snap(s0 + d0 + dt); c.dur = Math.max(0.2, round2(end - c.start)); }
+      else c.start = Math.max(0, round2(snap(s0 + dt)));
+      el.style.left = c.start * pps + "px"; el.style.width = Math.max(8, c.dur * pps) + "px"; syncSelInputs();
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      if (moved) undoSnap = before;
+      renderStudio();
+    };
+    el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+}
+$("trackFx").addEventListener("pointerdown", e => {
+  if (e.target.closest(".clip")) return;
+  if (armedItem) placeClip(armedItem, xToT(e.clientX));
+  else if (selId !== null) { selId = null; renderStudio(); }
+});
+const xToT = x => Math.max(0, (x - $("tlInner").getBoundingClientRect().left) / pps);
+let scrubbing = false;
+[$("tlRuler"), $("trackMusic")].forEach(el => {
+  el.addEventListener("pointerdown", e => { scrubbing = true; el.setPointerCapture(e.pointerId); seekTo(xToT(e.clientX)); });
+  el.addEventListener("pointermove", e => { if (scrubbing) seekTo(xToT(e.clientX)); });
+  const end = () => { scrubbing = false; };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+});
+
+// --- panel del clip seleccionado ---
+const selClip = () => proj.clips.find(c => c.id === selId) || null;
+function syncSelInputs() { const c = selClip(); if (!c) return; $("selStart").value = c.start.toFixed(2); $("selDur").value = c.dur.toFixed(2); }
+function renderSel() {
+  const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
+  $("selName").textContent = c.name; syncSelInputs();
+  $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
+}
+$("selStart").onchange = e => { const c = selClip(); if (!c) return; pushUndo(); c.start = Math.max(0, round2(+e.target.value || 0)); renderStudio(); };
+$("selDur").onchange = e => { const c = selClip(); if (!c) return; pushUndo(); c.dur = Math.max(0.2, round2(+e.target.value || 1)); renderStudio(); };
+$("selColor").oninput = e => { const c = selClip(); if (!c) return; c.color = e.target.value; c.ref = c.color; c.g = c.color; renderClips(); };
+$("selDup").onclick = () => { const c = selClip(); if (!c) return; pushUndo(); const n = { ...c, id: clipSeq++, start: round2(c.start + c.dur), steps: c.steps ? c.steps.map(s => ({ ...s })) : undefined }; proj.clips.push(n); selId = n.id; renderStudio(); };
+$("selDel").onclick = () => { if (selId === null) return; pushUndo(); proj.clips = proj.clips.filter(c => c.id !== selId); selId = null; renderStudio(); stSet("Efecto quitado. Puedes deshacer."); };
+$("stUndo").onclick = () => {
+  if (undoSnap === null) { stSet("No hay nada que deshacer."); return; }
+  const cur2 = JSON.stringify(proj.clips); proj.clips = JSON.parse(undoSnap); undoSnap = cur2; selId = null; renderStudio(); stSet("Deshecho.");
+};
+$("stClear").onclick = () => { if (!proj.clips.length) return; pushUndo(); proj.clips = []; selId = null; renderStudio(); stSet("Pista vaciada. Puedes deshacer."); };
+$("stAdd").onclick = () => {
+  const it = armedItem || paletteItems()[0];
+  if (!armedItem) { armedItem = it; renderPalette(); }
+  placeClip(it, getT());
+};
+
+// --- auto-sincronizar con las secciones de la cancion ---
+function autoFill() {
+  const m = curMusic();
+  if (!m || !m.sections || !m.bpm) { stSet("Para auto-sincronizar elige una de las pistas incluidas."); return; }
+  pushUndo(); const barSec = 240 / m.bpm;
+  const pools = { intro:["latido", "fuego"], build:["policia", "laser", "estrobo"], drop:["arcoiris", "disco", "neon", "explosion", "estrobo", "laser"], break:["fuego", "latido"], outro:["fuego"] };
+  const idx = {}, clips = [];
+  m.sections.forEach(s => {
+    const pool = pools[s.type] || pools.intro, chunk = s.type === "drop" ? 4 : (s.type === "build" ? 2 : s.bars);
+    for (let b = 0; b < s.bars; b += chunk) {
+      const len = Math.min(chunk, s.bars - b), i = idx[s.type] = (idx[s.type] || 0) + 1, p = PRESETS.find(x => x.id === pool[(i - 1) % pool.length]);
+      clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, (s.bar + b) * barSec, len * barSec));
+    }
+  });
+  proj.clips = clips; selId = null; renderStudio(); seekTo(0);
+  stSet("Listo: puse efectos siguiendo las partes de la canción. Muévelos, quítalos o cámbialos como quieras (también puedes deshacer).");
+}
+$("stAuto").onclick = autoFill;
+
+// --- musica ---
+function rebuildMusicSel() {
+  const sel = $("musicSel"); sel.innerHTML = '<option value="">Sin música</option>';
+  MUSIC.forEach(t => sel.insertAdjacentHTML("beforeend", `<option value="${t.id}">${t.name} · ${t.genre} · ${t.bpm} BPM</option>`));
+  if (uploaded) sel.insertAdjacentHTML("beforeend", '<option value="file">Mi música (subida)</option>');
+  sel.value = proj.musicId || "";
+}
+function updateMusicInfo() {
+  const m = curMusic(); $("bpmWrap").hidden = proj.musicId !== "file";
+  $("musicInfo").textContent = !m ? "" : proj.musicId === "file" ? `${uploaded.name} · ${fmt(m.duration)}` : `${m.bpm} BPM · ${fmt(m.duration)} · pista original incluida`;
+}
+function setMusic(id) {
+  stStop(); proj.musicId = id || null;
+  if (id === "file" && uploaded) musicEl.src = uploaded.url;
+  else if (id) musicEl.src = MUSIC.find(t => t.id === id).file;
+  else musicEl.removeAttribute("src");
+  if (id) musicEl.load();
+  $("musicSel").value = id || ""; renderStudio();
+}
+$("musicSel").onchange = e => setMusic(e.target.value);
+async function analyzeFile(file) {
+  const ab = await file.arrayBuffer(), AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
+  const buf = await ctx.decodeAudioData(ab); if (ctx.close) ctx.close();
+  const ch = buf.getChannelData(0), w = Math.floor(buf.sampleRate / 20), n = Math.floor(ch.length / w), rms = []; let mx = 0;
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < w; j++) { const v = ch[i * w + j]; s += v * v; } const r = Math.sqrt(s / w); rms.push(r); if (r > mx) mx = r; }
+  return { duration: buf.duration, peaks: rms.map(v => Math.round(Math.pow(v / (mx || 1), 0.7) * 99)) };
+}
+$("musicFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  stSet("Analizando tu música…");
+  try {
+    const info = await analyzeFile(f);
+    if (uploaded) URL.revokeObjectURL(uploaded.url);
+    uploaded = { name: f.name, url: URL.createObjectURL(f), duration: info.duration, peaks: info.peaks, bpm: null, sections: null };
+    rebuildMusicSel(); setMusic("file");
+    stSet("Música cargada. Si sabes su BPM escríbelo para que los efectos se peguen al ritmo. (La música subida no se guarda en las pistas guardadas.)");
+  } catch (err) { stSet("No pude leer ese archivo de audio."); }
+  e.target.value = "";
+};
+$("bpmInput").onchange = e => { if (uploaded) { const v = +e.target.value; uploaded.bpm = v >= 40 && v <= 240 ? v : null; renderStudio(); } };
+
+// --- reproduccion ---
+function getT() { return !T.playing ? T.t : (hasMusic() ? musicEl.currentTime : T.t + (performance.now() - T.t0) / 1000); }
+function lightsOff() {
+  if (mode === "remote") sendRemote({ t:"color", rgb:[0, 0, 0], bright: +$("bright").value }); else { stopAll(); setRgb([0, 0, 0], true); }
+}
+function freezeLights() { if (mode === "remote") sendRemote({ t:"stop" }); else { stopPreset(); stopSequence(); } }
+function runClip(c) {
+  if (!c || c.kind === "off") { lightsOff(); return; }
+  if (c.kind === "preset") { if (mode === "remote") sendRemote({ t:"preset", id:c.ref }); else startPreset(c.ref); }
+  else if (c.kind === "seq") { if (mode === "remote") sendRemote({ t:"effect", steps:c.steps }); else playSequence(c.steps.map(s => ({ ...s }))); }
+  else if (c.kind === "color") userSetColor(hexRgb(c.color));
+}
+function tick() {
+  const t = getT(), end = timelineEnd();
+  if (t >= end - 0.02) { stStop(); stSet("Terminó la pista."); return; }
+  const tl = t + syncMs / 1000; let a = null;
+  for (const c of proj.clips) if (c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
+  const id = a ? a.id : null;
+  if (id !== T.active) { T.active = id; runClip(a); }
+}
+function updatePlayhead() {
+  const t = getT(); $("playhead").style.left = t * pps + "px"; $("stTime").textContent = fmt(t) + " / " + fmt(timelineEnd());
+  if (T.playing) { const sc = $("tlScroll"), x = t * pps; if (x > sc.scrollLeft + sc.clientWidth * 0.88 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.15); }
+}
+function uiLoop() { updatePlayhead(); if (T.playing) T.raf = requestAnimationFrame(uiLoop); }
+function seekTo(t) {
+  t = Math.max(0, Math.min(t, timelineEnd() || studioLen())); T.t = t;
+  if (T.playing) { if (hasMusic()) musicEl.currentTime = t; else T.t0 = performance.now(); T.active = undefined; }
+  else if (hasMusic()) { try { musicEl.currentTime = t; } catch (e) {} }
+  updatePlayhead();
+}
+async function stPlay() {
+  if (T.playing) { stPause(); return; }
+  if (!timelineEnd()) { stSet("Añade efectos a la pista o elige una música."); return; }
+  if (T.t >= timelineEnd() - 0.05) T.t = 0;
+  if (mode === "local" && !cur) stSet("Ojo: tus luces no están conectadas (conéctalas en el panel principal). Por ahora solo se oirá la música.");
+  if (mode === "remote" && !(remoteConn && remoteConn.open)) stSet("Ojo: no hay conexión con la tablet. Por ahora solo se oirá la música.");
+  if (hasMusic()) { try { musicEl.currentTime = T.t; await musicEl.play(); } catch (e) { stSet("No se pudo reproducir la música: " + (e.message || e)); return; } }
+  else T.t0 = performance.now();
+  T.playing = true; T.active = undefined;
+  T.timer = setInterval(tick, 25); T.raf = requestAnimationFrame(uiLoop);
+  $("stPlay").textContent = "⏸ Pausa";
+}
+function stPause() {
+  if (!T.playing) return;
+  T.t = getT(); T.playing = false; musicEl.pause(); clearInterval(T.timer); cancelAnimationFrame(T.raf);
+  freezeLights(); $("stPlay").textContent = "▶ Seguir"; updatePlayhead(); stSet("En pausa. Toca Seguir para continuar desde aquí.");
+}
+function stStop() {
+  const was = T.playing || T.t > 0;
+  T.playing = false; clearInterval(T.timer); cancelAnimationFrame(T.raf); musicEl.pause();
+  try { musicEl.currentTime = 0; } catch (e) {}
+  T.t = 0; T.active = undefined; $("stPlay").textContent = "▶ Reproducir"; updatePlayhead();
+  if (was) lightsOff();
+}
+$("stPlay").onclick = stPlay;
+$("stStop").onclick = () => { stStop(); stSet("Detenido."); };
+musicEl.addEventListener("ended", () => { if (T.playing) { stStop(); stSet("Terminó la pista."); } });
+musicEl.addEventListener("error", () => { if (musicEl.getAttribute("src")) stSet("No se pudo cargar la música."); });
+
+// --- zoom, ajuste, sincronia ---
+$("zoom").oninput = e => { pps = +e.target.value; renderStudio(); };
+$("snapSel").onchange = e => { snapMode = e.target.value; };
+$("syncRange").value = syncMs; $("syncVal").textContent = (syncMs > 0 ? "+" : "") + syncMs + " ms";
+$("syncRange").oninput = e => { syncMs = +e.target.value; $("syncVal").textContent = (syncMs > 0 ? "+" : "") + syncMs + " ms"; lsSet("lucesSync", String(syncMs)); };
+
+// --- pistas guardadas ---
+const readProjects = () => { try { const p = JSON.parse(lsGet(PROJ_KEY) || "[]"); return Array.isArray(p) ? p : []; } catch (e) { return []; } };
+function renderProjects() {
+  const list = $("projList"), all = readProjects(); list.innerHTML = "";
+  if (!all.length) { list.innerHTML = '<div class="saved-effects-empty">Todavía no has guardado pistas.</div>'; return; }
+  all.forEach((p, i) => {
+    const row = document.createElement("div"); row.className = "saved-effect-item";
+    row.innerHTML = '<div><div class="saved-effect-name"></div><div class="saved-effect-meta"></div></div><div class="saved-effect-buttons"><button type="button" class="saved-load">Abrir</button><button type="button" class="saved-delete" aria-label="Eliminar">×</button></div>';
+    row.querySelector(".saved-effect-name").textContent = p.name;
+    row.querySelector(".saved-effect-meta").textContent = p.clips.length + " efectos" + (p.musicId ? " · " + ((MUSIC.find(t => t.id === p.musicId) || {}).name || "") : "");
+    row.querySelector(".saved-load").onclick = () => {
+      stStop(); proj.clips = p.clips.map(c => ({ ...c, id: clipSeq++, steps: c.steps ? c.steps.map(s => ({ ...s })) : undefined }));
+      const keep = p.musicId && MUSIC.find(t => t.id === p.musicId) ? p.musicId : null; setMusic(keep); selId = null; renderStudio(); $("projName").value = p.name; stSet("Pista abierta: " + p.name);
+    };
+    row.querySelector(".saved-delete").onclick = () => { const a = readProjects(); a.splice(i, 1); lsSet(PROJ_KEY, JSON.stringify(a)); renderProjects(); };
+    list.appendChild(row);
+  });
+}
+$("btnSaveProj").onclick = () => {
+  const name = $("projName").value.trim(); if (!name) { stSet("Escribe un nombre para guardar la pista."); $("projName").focus(); return; }
+  const all = readProjects().filter(p => p.name !== name);
+  all.unshift({ name, musicId: proj.musicId === "file" ? null : proj.musicId, clips: proj.clips.map(c => ({ ...c })), savedAt: Date.now() });
+  lsSet(PROJ_KEY, JSON.stringify(all)); renderProjects(); stSet(proj.musicId === "file" ? "Pista guardada (la música que subiste no se guarda; vuelve a subirla al abrirla)." : "Pista guardada.");
+};
+
+// --- abrir / cerrar el estudio ---
+$("btnStudio").onclick = () => { if (!studio.open) { studio.showModal(); rebuildMusicSel(); renderPalette(); renderProjects(); renderStudio(); } };
+$("btnCloseStudio").onclick = () => studio.close();
+studio.addEventListener("click", e => { if (e.target === studio) studio.close(); });
+studio.addEventListener("close", () => { stStop(); });
+studio.addEventListener("keydown", e => {
+  const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+  if (e.code === "Space" && !typing && e.target.tagName !== "BUTTON") { e.preventDefault(); stPlay(); }
+  if ((e.key === "Delete" || e.key === "Backspace") && !typing && selId !== null) { e.preventDefault(); $("selDel").onclick(); }
+});
 
 renderEffectSteps();
 renderSaved();
