@@ -995,13 +995,24 @@ function bindClip(el, c) {
   el.addEventListener("pointerdown", e => {
     e.stopPropagation(); e.preventDefault();
     selId = c.id; document.querySelectorAll(".clip").forEach(x => x.classList.toggle("sel", x === el)); renderSel();
-    const resize = e.target.classList.contains("rh"), x0 = e.clientX, s0 = c.start, d0 = c.dur;
-    let before = JSON.stringify(proj.clips), moved = false;
+    const resize = e.target.classList.contains("rh"), s0 = c.start, d0 = c.dur;
+    // Posicion del dedo medida sobre la pista (no cambia si la pista se desplaza)
+    const grab = xToT(e.clientX), x0 = e.clientX;
+    let before = JSON.stringify(proj.clips), moved = false, last = null;
     el.setPointerCapture(e.pointerId);
+    // Imán pegajoso: se queda en la marca actual hasta que te alejes bien de ella (evita el rebote)
+    const sticky = raw => {
+      const st = snapStep(); if (!st) return raw;
+      const cand = Math.round(raw / st) * st;
+      if (last !== null && cand !== last && Math.abs(raw - last) < st * 0.68) return last;
+      return (last = cand);
+    };
     const mv = ev => {
-      const dt = (ev.clientX - x0) / pps; if (Math.abs(ev.clientX - x0) > 3) moved = true;
-      if (resize) { const end = snap(s0 + d0 + dt); c.dur = Math.max(0.2, round2(end - c.start)); }
-      else c.start = Math.max(0, round2(snap(s0 + dt)));
+      if (!moved && Math.abs(ev.clientX - x0) < 5) return;          // un toque suave no lo mueve
+      moved = true;
+      const dt = xToT(ev.clientX) - grab;
+      if (resize) { const end = sticky(s0 + d0 + dt); c.dur = Math.max(0.2, round2(end - c.start)); }
+      else c.start = Math.max(0, round2(sticky(s0 + dt)));
       el.style.left = c.start * pps + "px"; el.style.width = Math.max(8, c.dur * pps) + "px"; syncSelInputs();
     };
     const up = () => {
