@@ -153,6 +153,17 @@
   .fx-edit { font-style:normal; position:absolute; top:10px; right:10px; width:34px; height:34px; display:grid; place-items:center; border-radius:11px; background:#ffffff14; border:1px solid #ffffff1f; color:#d9d0ff; cursor:pointer; transition:background .2s,transform .12s; }
   .fx-edit:hover { background:#7c5cff55; } .fx-edit:active { transform:scale(.92); }
   .fx.proj.paused { border-color:#ffb04a88; }
+  .track.vtrack { height:58px; }
+  .clip.vclip { border-color:#9fe3ff88; background-image:repeating-linear-gradient(90deg,#0000 0 14px,#0006 14px 16px); }
+  .clip.vclip.missing { opacity:.55; outline:1px dashed #ffb04a; }
+  .chip-fx .x { margin-left:4px; padding:0 4px; border-radius:6px; color:#ff9b9b; font-weight:700; cursor:pointer; text-decoration:none; }
+  dialog#vstage { border:0; padding:0; margin:0; width:100vw; height:100vh; max-width:none; max-height:none; background:#000; overflow:hidden; }
+  dialog#vstage::backdrop { background:#000; }
+  #vstageVid { width:100%; height:100%; object-fit:contain; background:#000; opacity:0; transition:opacity .15s; }
+  #vstageHint { position:absolute; left:0; right:0; bottom:28px; text-align:center; color:#7b7b8c; font-size:14px; pointer-events:none; }
+  #vstage button { position:absolute; width:auto; padding:8px 14px; border-radius:12px; background:#ffffff1c; border:1px solid #ffffff2e; opacity:.0; transition:opacity .25s; }
+  #vstage:hover button, #vstage button:focus { opacity:.85; }
+  #vstageFs { right:16px; bottom:16px; } #vstageX { right:16px; top:16px; font-size:20px; line-height:1; }
   .fx-sub { margin:16px 0 10px; font-size:11px; font-weight:700; letter-spacing:2.4px; text-transform:uppercase; color:#a99cff; }
   .fx-actions .wide { grid-column:1 / -1; }
 
@@ -243,6 +254,11 @@
         <input class="remote-input" id="codeInput" maxlength="6" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button class="main" id="btnRemoteConnect">Conectar con la tablet</button>
         <div id="remoteStatus" class="note" style="margin-top:10px">Sin conexión.</div>
+        <div id="syncStatus" class="note" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="ghost" id="btnSyncNow" type="button">⟳ Traer de la tablet</button>
+          <button class="ghost" id="btnStageArm" type="button">🖥 Preparar pantalla de video</button>
+        </div>
       </div>
 
       <div class="card" id="bleCard">
@@ -320,6 +336,13 @@
   </div>
 </dialog>
 
+<dialog id="vstage">
+  <video id="vstageVid" playsinline></video>
+  <div id="vstageHint"></div>
+  <button id="vstageFs" type="button">⛶ Pantalla completa</button>
+  <button id="vstageX" type="button" aria-label="Cerrar pantalla de video">×</button>
+</dialog>
+
 <dialog id="studio">
   <div class="editor-panel st-panel">
     <div class="editor-head">
@@ -338,6 +361,7 @@
       <span id="bpmWrap" hidden><span class="note">BPM de tu canción:</span> <input class="st-num" id="bpmInput" type="number" min="40" max="240" placeholder="ej. 120"></span>
       <span id="musicInfo" class="note"></span>
       <button type="button" class="filebtn" id="musicDel" hidden style="width:auto">🗑 Quitar esta música</button>
+      <label class="filebtn">🎬 Subir video<input type="file" id="videoFile" accept="video/*" multiple hidden></label>
     </div>
 
     <div class="st-transport">
@@ -357,6 +381,7 @@
     <div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner">
       <div class="tl-ruler" id="tlRuler"></div>
       <div class="track" id="trackFx"></div>
+      <div class="track vtrack" id="trackVid"></div>
       <div class="track mtrack" id="trackMusic"></div>
       <div class="playhead" id="playhead"></div>
     </div></div>
@@ -797,7 +822,7 @@ function openPeer(code) {
   peer.on("connection", c => {
     if (hostConn && hostConn.open) hostConn.close();
     hostConn = c;
-    c.on("open", () => { $("hostStatus").textContent = "Computadora conectada ✓"; pushStatus(); });
+    c.on("open", () => { $("hostStatus").textContent = "Computadora conectada ✓"; pushStatus(); syncOnHostOpen(); });
     c.on("data", onRemoteMessage);
     c.on("close", () => { if (hostConn === c) $("hostStatus").textContent = "Computadora desconectada. Esperando…"; });
   });
@@ -822,6 +847,7 @@ function onRemoteMessage(m) {
     case "off": stopAll(); cur && send(P().off); break;
     case "preset": startPreset(String(m.id)); break;
     case "stop": stopAll(); break;
+    case "syncreq": case "want": syncHostMessage(m); break;
     case "effect":
       if (Array.isArray(m.steps) && m.steps.length && m.steps.length <= 50) {
         const clean = m.steps.map(s => ({
@@ -859,8 +885,11 @@ $("btnRemoteConnect").onclick = () => {
     remoteConn = c;
     timer = setTimeout(() => { if (!c.open) st.textContent = "No se pudo conectar. Revisa que la tablet tenga la página abierta en modo Android con ese código."; }, 15000);
     let gotStatus = false;
-    c.on("open", () => { clearTimeout(timer); lsSet("lucesRemoteCode", code); if (!gotStatus) { st.textContent = "Conectado a la tablet ✓"; setConn("warn", "Tablet conectada"); } });
+    c.on("open", () => { clearTimeout(timer); lsSet("lucesRemoteCode", code); if (!gotStatus) { st.textContent = "Conectado a la tablet ✓"; setConn("warn", "Tablet conectada"); } syncRequest(); });
     c.on("data", m => {
+      if (m && m.t === "tl") { stageCtl(m); return; }
+      if (m && m.t === "manifest") { syncOnManifest(m); return; }
+      if (m && m.t === "file") { syncOnFile(m); return; }
       if (m && m.t === "status") {
         gotStatus = true; clearTimeout(timer);
         st.textContent = m.ble ? "Conectado a la tablet ✓ · Luces conectadas" + (m.name ? " (" + m.name + ")" : "")
@@ -887,7 +916,7 @@ const proj = { musicId: null, clips: [] };
 let selId = null, armedItem = null, pps = 40, snapMode = "beat", undoSnap = null, clipSeq = 1;
 let syncMs = Number(lsGet("lucesSync")) || 0;
 const musicEl = new Audio(); musicEl.preload = "auto";
-const T = { proj: null, playing: false, t: 0, t0: 0, timer: null, raf: 0, active: undefined };
+const T = { vsent: false, hb: 0, proj: null, playing: false, t: 0, t0: 0, timer: null, raf: 0, active: undefined };
 const stSet = t => { $("stStatus").textContent = t; };
 const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ":" + (s - m * 60).toFixed(1).padStart(4, "0"); };
 const SEC_NAMES = { intro:"Intro", build:"Subida", drop:"Drop", break:"Pausa", outro:"Final" };
@@ -898,12 +927,15 @@ const allTracks = () => MUSIC.concat(userTracks);
 const isUserId = id => typeof id === "string" && id.startsWith("u:");
 const MDB = {
   db: null,
-  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open("lucesLedMusic", 1); r.onupgradeneeded = () => r.result.createObjectStore("tracks", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
-  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction("tracks", mode), q = fn(t.objectStore("tracks")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); },
-  all() { return this.tx("readonly", st => st.getAll()); },
-  put(r) { return this.tx("readwrite", st => st.put(r)); },
-  del(id) { return this.tx("readwrite", st => st.delete(id)); }
+  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open("lucesLedMusic", 2); r.onupgradeneeded = () => { ["tracks", "videos"].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: "id" }); }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+  async tx(store, mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); },
+  all(store = "tracks") { return this.tx(store, "readonly", st => st.getAll()); },
+  put(r, store = "tracks") { return this.tx(store, "readwrite", st => st.put(r)); },
+  del(id, store = "tracks") { return this.tx(store, "readwrite", st => st.delete(id)); }
 };
+// Videos subidos (se guardan en este dispositivo; se muestran en la computadora)
+const userVideos = [];
+const persistVideo = v => MDB.put({ id: v.id, name: v.name, blob: v.blob, duration: v.duration, added: v.added }, "videos");
 const persistTrack = t => MDB.put({ id: t.id, name: t.name, blob: t.blob, duration: t.duration, peaks: t.peaks, bpm: t.bpm, added: t.added });
 const curMusic = () => allTracks().find(t => t.id === proj.musicId) || null;
 const curBpm = () => { const m = curMusic(); return m && m.bpm ? m.bpm : null; };
@@ -925,6 +957,7 @@ function paletteItems() {
   readSaved().forEach(e => items.push({ key:"seq:" + e.savedAt, kind:"seq", ref:"my:" + e.savedAt, name:e.name, g:gradientOf(e.steps), steps:e.steps }));
   [["Rojo","#ff0000"],["Verde","#00ff3c"],["Azul","#003cff"],["Blanco","#ffffff"],["Rosa","#ff288c"]].forEach(([n, c]) => items.push({ key:"color:" + c, kind:"color", ref:c, name:n, g:c, color:c }));
   items.push({ key:"off:off", kind:"off", ref:"off", name:"Apagado", g:"#000" });
+  userVideos.forEach(v => items.push({ key:"video:" + v.id, kind:"video", ref:v.id, name:"🎬 " + v.name, g:"linear-gradient(90deg,#1b1b2a,#3b3560,#1b1b2a)", dur:v.duration || 5 }));
   return items;
 }
 function renderPalette() {
@@ -936,12 +969,22 @@ function renderPalette() {
     b.innerHTML = "<i></i><span></span>"; b.querySelector("i").style.background = it.g; b.querySelector("span").textContent = it.name;
     b.onclick = () => {
       armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
-      stSet(armedItem ? `"${it.name}" listo: toca la pista de efectos donde lo quieras (o usa "En el cursor").` : "Efecto soltado.");
+      stSet(armedItem ? `"${it.name}" listo: toca la pista ${it.kind === "video" ? "de videos" : "de efectos"} donde lo quieras (o usa "En el cursor").` : "Soltado.");
     };
+    if (it.kind === "video") {
+      const x = document.createElement("u"); x.className = "x"; x.textContent = "×"; x.title = "Quitar este video";
+      x.onclick = async ev => {
+        ev.stopPropagation(); if (!confirm("¿Quitar el video \"" + it.name.replace("🎬 ", "") + "\" de tu lista?")) return;
+        const i = userVideos.findIndex(v => v.id === it.ref); if (i >= 0) { try { URL.revokeObjectURL(userVideos[i].url); } catch (e) {} userVideos.splice(i, 1); }
+        try { await MDB.del(it.ref, "videos"); } catch (e) {}
+        if (armedItem && armedItem.key === it.key) armedItem = null; renderPalette(); renderStudio();
+      };
+      b.appendChild(x);
+    }
     box.appendChild(b);
   });
 }
-const defaultDur = it => it.kind === "seq" ? Math.max(2, it.steps.reduce((a, s) => a + (+s.seconds || 1), 0)) : (curBpm() ? 480 / curBpm() : 4);
+const defaultDur = it => it.kind === "video" ? Math.max(0.5, it.dur || 5) : it.kind === "seq" ? Math.max(2, it.steps.reduce((a, s) => a + (+s.seconds || 1), 0)) : (curBpm() ? 480 / curBpm() : 4);
 const makeClip = (it, start, dur) => ({ id: clipSeq++, kind: it.kind, ref: it.ref, name: it.name, g: it.g, start: Math.max(0, round2(start)), dur: Math.max(0.2, round2(dur)),
   steps: it.steps ? it.steps.map(s => ({ ...s })) : undefined, color: it.color });
 const pushUndo = () => { undoSnap = JSON.stringify(proj.clips); };
@@ -961,12 +1004,15 @@ function renderRuler(len) {
   }
 }
 function renderClips() {
-  const box = $("trackFx"); box.innerHTML = '<span class="tl-tag">Efectos</span>';
+  const box = $("trackFx"), vb = $("trackVid");
+  box.innerHTML = '<span class="tl-tag">Efectos</span>'; vb.innerHTML = '<span class="tl-tag">Videos · pantalla de la compu</span>';
   proj.clips.forEach(c => {
-    const el = document.createElement("div"); el.className = "clip" + (c.id === selId ? " sel" : ""); el.dataset.id = c.id;
-    el.style.left = c.start * pps + "px"; el.style.width = Math.max(8, c.dur * pps) + "px"; el.style.background = c.g;
+    const isV = c.kind === "video", miss = isV && !userVideos.some(v => v.id === c.ref);
+    const el = document.createElement("div"); el.className = "clip" + (isV ? " vclip" : "") + (miss ? " missing" : "") + (c.id === selId ? " sel" : ""); el.dataset.id = c.id;
+    if (miss) el.title = "Este video no está en este dispositivo";
+    el.style.left = c.start * pps + "px"; el.style.width = Math.max(8, c.dur * pps) + "px"; el.style.background = isV ? "repeating-linear-gradient(90deg,#0000 0 14px,#0006 14px 16px)," + c.g : c.g;
     el.innerHTML = "<span></span><i class='rh'></i>"; el.firstChild.textContent = c.name;
-    bindClip(el, c); box.appendChild(el);
+    bindClip(el, c); (isV ? vb : box).appendChild(el);
   });
 }
 function renderMusicTrack() {
@@ -1023,6 +1069,11 @@ function bindClip(el, c) {
     el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   });
 }
+$("trackVid").addEventListener("pointerdown", e => {
+  if (e.target.closest(".clip")) return;
+  if (armedItem) placeClip(armedItem, xToT(e.clientX));
+  else if (selId !== null) { selId = null; renderStudio(); }
+});
 $("trackFx").addEventListener("pointerdown", e => {
   if (e.target.closest(".clip")) return;
   if (armedItem) placeClip(armedItem, xToT(e.clientX));
@@ -1074,7 +1125,7 @@ function autoFillByEnergy(m) {
     const k = e >= hi ? "high" : e >= lo ? "mid" : "low", pid = pools[k][idx[k]++ % pools[k].length], p = PRESETS.find(x => x.id === pid), st = i * win;
     clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, st, Math.min(win, m.duration - st)));
   });
-  proj.clips = clips; selId = null; renderStudio(); seekTo(0);
+  proj.clips = proj.clips.filter(c => c.kind === "video").concat(clips); selId = null; renderStudio(); seekTo(0);
   stSet("Listo: puse efectos fuertes donde la música suena fuerte y suaves donde baja." + (m.bpm ? "" : " Si escribes el BPM se pegan mejor al ritmo."));
 }
 function autoFill() {
@@ -1091,7 +1142,7 @@ function autoFill() {
       clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, (s.bar + b) * barSec, len * barSec));
     }
   });
-  proj.clips = clips; selId = null; renderStudio(); seekTo(0);
+  proj.clips = proj.clips.filter(c => c.kind === "video").concat(clips); selId = null; renderStudio(); seekTo(0);
   stSet("Listo: puse efectos siguiendo las partes de la canción. Muévelos, quítalos o cámbialos como quieras (también puedes deshacer).");
 }
 $("stAuto").onclick = autoFill;
@@ -1127,9 +1178,9 @@ async function analyzeFile(file) {
   return { duration: buf.duration, peaks: rms.map(v => Math.round(Math.pow(v / (mx || 1), 0.7) * 99)) };
 }
 // Duracion rapida (solo metadatos) para poner la musica en la pista al instante
-function quickDuration(url) {
+function quickDuration(url, kind = "audio") {
   return new Promise((ok, no) => {
-    const a = new Audio(); a.preload = "metadata";
+    const a = document.createElement(kind); a.preload = "metadata";
     a.onloadedmetadata = () => ok(isFinite(a.duration) ? a.duration : 0); a.onerror = () => no(new Error("audio"));
     a.src = url; setTimeout(() => ok(0), 4000);
   });
@@ -1161,7 +1212,11 @@ async function loadUserTracks() {
     const rows = await MDB.all();
     rows.sort((a, b) => (a.added || 0) - (b.added || 0)).forEach(r => userTracks.push({ ...r, url: URL.createObjectURL(r.blob), sections: null, genre: "Mi música" }));
   } catch (e) {}
-  rebuildMusicSel(); renderProjects();
+  try {
+    const vs = await MDB.all("videos");
+    vs.sort((a, b) => (a.added || 0) - (b.added || 0)).forEach(r => userVideos.push({ ...r, url: URL.createObjectURL(r.blob) }));
+  } catch (e) {}
+  rebuildMusicSel(); renderProjects(); renderPalette(); renderStudio();
 }
 
 // --- reproduccion ---
@@ -1179,8 +1234,9 @@ function runClip(c) {
 function tick() {
   const t = getT(), end = timelineEnd();
   if (t >= end - 0.02) { stStop(); stSet("Terminó la pista."); return; }
+  if (T.vsent && Date.now() - T.hb > 1000) { T.hb = Date.now(); vidSend({ s:"pos", pos:t }); }
   const tl = t + syncMs / 1000; let a = null;
-  for (const c of proj.clips) if (c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
+  for (const c of proj.clips) if (c.kind !== "video" && c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
   const id = a ? a.id : null;
   if (id !== T.active) { T.active = id; runClip(a); }
 }
@@ -1191,6 +1247,7 @@ function updatePlayhead() {
 function uiLoop() { updatePlayhead(); if (T.playing) T.raf = requestAnimationFrame(uiLoop); }
 function seekTo(t) {
   t = Math.max(0, Math.min(t, timelineEnd() || studioLen())); T.t = t;
+  if (T.vsent) vidSend({ s:"seek", pos:t, playing:T.playing });
   if (T.playing) { if (hasMusic()) musicEl.currentTime = t; else T.t0 = performance.now(); T.active = undefined; }
   else if (hasMusic()) { try { musicEl.currentTime = t; } catch (e) {} }
   updatePlayhead();
@@ -1204,17 +1261,20 @@ async function stPlay() {
   if (hasMusic()) { try { musicEl.currentTime = T.t; await musicEl.play(); } catch (e) { stSet("No se pudo reproducir la música: " + (e.message || e)); return; } }
   else T.t0 = performance.now();
   T.playing = true; T.active = undefined;
+  if (vclips().length) { T.vsent = true; vidSend({ s:"play", pos:getT(), clips:vclips(), local:mode === "remote" }); }
   T.timer = setInterval(tick, 25); T.raf = requestAnimationFrame(uiLoop);
   $("stPlay").textContent = "⏸ Pausa"; markProj();
 }
 function stPause() {
   if (!T.playing) return;
   T.t = getT(); T.playing = false; musicEl.pause(); clearInterval(T.timer); cancelAnimationFrame(T.raf);
+  if (T.vsent) vidSend({ s:"pause", pos:T.t });
   freezeLights(); $("stPlay").textContent = "▶ Seguir"; updatePlayhead(); markProj(); stSet("En pausa. Toca Seguir para continuar desde aquí.");
 }
 function stStop() {
   const was = T.playing || T.t > 0;
   T.playing = false; clearInterval(T.timer); cancelAnimationFrame(T.raf); musicEl.pause();
+  if (T.vsent) { T.vsent = false; vidSend({ s:"stop" }); }
   try { musicEl.currentTime = 0; } catch (e) {}
   T.t = 0; T.active = undefined; T.proj = null; $("stPlay").textContent = "▶ Reproducir"; updatePlayhead(); markProj();
   if (was) lightsOff();
@@ -1299,6 +1359,159 @@ function playProj(p) {
   stStop(); stopAll();
   if (!loadProject(p)) { $("status").textContent = "Esa secuencia perdió su música. Ábrela en Secuencias FX y elige otra."; return; }
   T.proj = id; stPlay();
+}
+
+// ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
+const vclips = () => proj.clips.filter(c => c.kind === "video").map(c => ({ ref:c.ref, start:c.start, dur:c.dur, name:c.name }));
+function vidSend(m) {
+  if (mode === "remote") stageCtl(m);                                   // la computadora reproduce ella misma
+  else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }   // la tablet manda el tiempo a la computadora
+}
+$("videoFile").onchange = async e => {
+  const files = Array.from(e.target.files); e.target.value = "";
+  for (const f of files) {
+    const v = { id: "v:" + Date.now() + Math.random().toString(36).slice(2, 5), name: f.name.replace(/\.[^.]+$/, ""), blob: f, url: URL.createObjectURL(f), duration: 0, added: Date.now() };
+    try { v.duration = await quickDuration(v.url, "video"); } catch (err) { URL.revokeObjectURL(v.url); stSet("No pude leer el video «" + f.name + "»."); continue; }
+    userVideos.push(v); renderPalette();
+    try { await persistVideo(v); stSet("Video «" + v.name + "» guardado. Tócalo en la lista y luego toca la pista de videos."); }
+    catch (err) { stSet("El video se cargó pero no se pudo guardar en este dispositivo (se perderá al cerrar)."); }
+  }
+};
+
+// Pantalla de video (en la computadora): negro, y cada video aparece a pantalla completa cuando le toca
+const vstage = $("vstage"), vvid = $("vstageVid");
+const SG = { clock:{ playing:false, pos:0, t0:0 }, clips:[], cur:undefined, armed:false, local:false, timer:null };
+const sgPos = () => SG.clock.playing ? SG.clock.pos + (performance.now() - SG.clock.t0) / 1000 : SG.clock.pos;
+const sgHint = t => { $("vstageHint").textContent = t || ""; };
+function sgFull() { if (!document.fullscreenElement && vstage.requestFullscreen) vstage.requestFullscreen().catch(() => {}); }
+function sgOpen() {
+  if (!vstage.open) vstage.showModal();
+  if (!SG.timer) SG.timer = setInterval(sgTick, 60);
+  $("vstageFs").hidden = !!document.fullscreenElement;
+}
+function sgHide() {
+  vvid.pause(); vvid.style.opacity = 0; SG.cur = undefined;
+  if (SG.armed) { sgHint("Pantalla lista · Esc para salir"); return; }
+  clearInterval(SG.timer); SG.timer = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (vstage.open) vstage.close();
+}
+function sgTick() {
+  if (!vstage.open) return;
+  const pos = sgPos(); let a = null;
+  for (const c of SG.clips) if (pos >= c.start && pos < c.start + c.dur && (!a || c.start >= a.start)) a = c;
+  const key = a ? a.ref + "@" + a.start : null;
+  if (key !== SG.cur) {
+    SG.cur = key;
+    if (!a) { vvid.pause(); vvid.style.opacity = 0; sgHint(SG.armed && !SG.clock.playing ? "Pantalla lista · Esc para salir" : ""); return; }
+    const v = userVideos.find(x => x.id === a.ref);
+    if (!v) { vvid.pause(); vvid.style.opacity = 0; sgHint("Falta el video «" + a.name.replace("🎬 ", "") + "» en esta computadora (se está trayendo de la tablet)…"); return; }
+    sgHint("");
+    vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start, (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; vvid.play().catch(() => {}); }); };
+    vvid.muted = false; vvid.src = v.url; vvid.style.opacity = 1;
+  } else if (a && vvid.readyState > 0 && !vvid.ended) {
+    const want = pos - a.start;
+    if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.4 && want < (vvid.duration || 0)) vvid.currentTime = want; }
+    else { if (!vvid.paused) vvid.pause(); if (Math.abs(vvid.currentTime - want) > 0.05 && want < (vvid.duration || 0)) vvid.currentTime = want; }
+  }
+}
+function stageCtl(m) {
+  switch (m.s) {
+    case "play": SG.clips = m.clips || []; SG.clock = { playing:true, pos:+m.pos || 0, t0:performance.now() }; SG.local = !!m.local; SG.cur = undefined; sgOpen(); if (SG.local) sgFull(); break;
+    case "pause": SG.clock = { playing:false, pos:+m.pos || 0, t0:0 }; break;
+    case "seek": SG.clock = { playing:!!m.playing, pos:+m.pos || 0, t0:performance.now() }; break;
+    case "pos": if (SG.clock.playing && Math.abs(sgPos() - m.pos) > 0.15) SG.clock = { playing:true, pos:+m.pos || 0, t0:performance.now() }; break;
+    case "stop": SG.clock = { playing:false, pos:0, t0:0 }; SG.clips = []; sgHide(); break;
+  }
+}
+$("vstageFs").onclick = () => sgFull();
+$("vstageX").onclick = () => vstage.close();
+document.addEventListener("fullscreenchange", () => { $("vstageFs").hidden = !!document.fullscreenElement; });
+vstage.addEventListener("close", () => {
+  SG.armed = false; vvid.pause(); vvid.style.opacity = 0; SG.cur = undefined; clearInterval(SG.timer); SG.timer = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (SG.local && T.playing) stPause();
+});
+$("btnStageArm").onclick = () => { SG.armed = true; sgHint("Pantalla lista · Esc para salir"); sgOpen(); sgFull(); };
+
+// ===== Pasar todo de la tablet a la computadora (musicas, videos, efectos y secuencias) =====
+const SYNC = { todo: [], cur: null, total: 0, done: 0 };
+const syncSay = t => { const el = $("syncStatus"); if (el) el.textContent = t; };
+// -- lado tablet --
+function trackMeta(t) { return { id: t.id, name: t.name, duration: t.duration, peaks: t.peaks, bpm: t.bpm, added: t.added, type: t.blob.type, size: t.blob.size }; }
+function videoMeta(v) { return { id: v.id, name: v.name, duration: v.duration, added: v.added, type: v.blob.type, size: v.blob.size }; }
+function syncHostMessage(m) {
+  if (m.t === "syncreq") {
+    const have = m.have || {}, ht = new Set(have.tracks || []), hv = new Set(have.videos || []);
+    hostConn.send({ t:"manifest", effects: readSaved(), projects: readProjects(),
+      tracks: userTracks.filter(t => !ht.has(t.id)).map(trackMeta), videos: userVideos.filter(v => !hv.has(v.id)).map(videoMeta) });
+  } else if (m.t === "want") sendFile(m.kind, m.id);
+}
+function syncOnHostOpen() {
+  if (T.playing && T.vsent) hostConn.send({ t:"tl", s:"play", pos:getT(), clips:vclips() });
+}
+async function sendFile(kind, id) {
+  const c = hostConn; if (!c || !c.open) return;
+  const rec = kind === "track" ? userTracks.find(t => t.id === id) : userVideos.find(v => v.id === id); if (!rec) { c.send({ t:"file", kind, id, missing:true }); return; }
+  const CH = 48 * 1024, n = Math.max(1, Math.ceil(rec.blob.size / CH)), name = rec.name;
+  for (let i = 0; i < n; i++) {
+    if (!c.open) return;
+    const data = await rec.blob.slice(i * CH, (i + 1) * CH).arrayBuffer();
+    const msg = { t:"file", kind, id, seq:i, n, data }; if (i === 0) msg.meta = kind === "track" ? trackMeta(rec) : videoMeta(rec);
+    c.send(msg);
+    if (i % 20 === 0) $("hostStatus").textContent = "Pasando «" + name + "» a la computadora… " + Math.round(i / n * 100) + "%";
+    const dc = c.dataChannel; while (dc && dc.bufferedAmount > 2e6 && c.open) await new Promise(r => setTimeout(r, 25));
+  }
+  $("hostStatus").textContent = "Computadora conectada ✓";
+}
+// -- lado computadora --
+function syncRequest() {
+  if (!(remoteConn && remoteConn.open)) { syncSay("Primero conéctate a la tablet."); return; }
+  SYNC.todo = []; SYNC.cur = null; syncSay("Preguntando a la tablet qué tiene nuevo…");
+  sendRemote({ t:"syncreq", have:{ tracks: userTracks.map(t => t.id), videos: userVideos.map(v => v.id) } });
+}
+$("btnSyncNow").onclick = syncRequest;
+function syncOnManifest(m) {
+  let ne = 0, np = 0;
+  const loc = readSaved(), ids = new Set(loc.map(e => e.savedAt));
+  (m.effects || []).forEach(e => { if (e && e.steps && !ids.has(e.savedAt)) { loc.push(e); ne++; } });
+  if (ne) { loc.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)); lsSet(SAVED_KEY, JSON.stringify(loc)); }
+  const lp = readProjects();
+  (m.projects || []).forEach(p => {
+    if (!p || !Array.isArray(p.clips)) return;
+    const i = lp.findIndex(x => x.name === p.name);
+    if (i < 0) { lp.push(p); np++; } else if ((p.savedAt || 0) > (lp[i].savedAt || 0)) { lp[i] = p; np++; }
+  });
+  if (np) { lp.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)); lsSet(PROJ_KEY, JSON.stringify(lp)); }
+  renderSaved(); renderProjects();
+  SYNC.todo = (m.tracks || []).map(t => ({ kind:"track", meta:t })).concat((m.videos || []).map(v => ({ kind:"video", meta:v })));
+  SYNC.total = SYNC.todo.length; SYNC.done = 0;
+  if (!SYNC.total) { syncSay("Todo al día ✓" + (ne || np ? " · efectos nuevos: " + ne + " · secuencias nuevas: " + np : "")); return; }
+  syncNext();
+}
+function syncNext() {
+  const nx = SYNC.todo.shift();
+  if (!nx) { SYNC.cur = null; syncSay("Listo ✓ Ya tienes aquí todo lo de la tablet."); return; }
+  SYNC.cur = { kind:nx.kind, id:nx.meta.id, meta:nx.meta, parts:[], n:0 };
+  syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + nx.meta.name + "»…");
+  sendRemote({ t:"want", kind:nx.kind, id:nx.meta.id });
+}
+async function syncOnFile(m) {
+  const cur = SYNC.cur; if (!cur || cur.id !== m.id) return;
+  if (m.missing) { SYNC.done++; syncNext(); return; }
+  cur.parts.push(m.data); cur.n = m.n;
+  if (m.seq < m.n - 1) { if (m.seq % 20 === 0) syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + cur.meta.name + "» " + Math.round((m.seq + 1) / m.n * 100) + "%"); return; }
+  const blob = new Blob(cur.parts, { type: cur.meta.type || "" }), mt = cur.meta;
+  try {
+    if (cur.kind === "track") {
+      if (!userTracks.some(t => t.id === mt.id)) { const t = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, peaks: mt.peaks || [], bpm: mt.bpm, added: mt.added, sections: null, genre: "Mi música" }; userTracks.push(t); await persistTrack(t); }
+      rebuildMusicSel(); renderProjects();
+    } else {
+      if (!userVideos.some(v => v.id === mt.id)) { const v = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, added: mt.added }; userVideos.push(v); await persistVideo(v); }
+      renderPalette(); renderStudio();
+    }
+  } catch (e) { syncSay("No pude guardar «" + mt.name + "» en esta computadora."); }
+  SYNC.done++; syncNext();
 }
 
 // --- abrir / cerrar el estudio ---
