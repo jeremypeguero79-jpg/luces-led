@@ -1029,6 +1029,7 @@ function renderMusicTrack() {
   });
 }
 function renderStudio() {
+  scheduleAutosave();
   const len = studioLen(), bpm = curBpm(), beatPx = pps * (bpm ? 60 / bpm : 1);
   const inner = $("tlInner");
   inner.style.width = Math.ceil(len * pps) + "px";
@@ -1291,7 +1292,20 @@ $("syncRange").value = syncMs; $("syncVal").textContent = (syncMs > 0 ? "+" : ""
 $("syncRange").oninput = e => { syncMs = +e.target.value; $("syncVal").textContent = (syncMs > 0 ? "+" : "") + syncMs + " ms"; lsSet("lucesSync", String(syncMs)); };
 
 // --- pistas guardadas ---
+// Guardado automatico: solo cuando abres una secuencia con el lapiz del panel
+const EDIT = { at: null, sig: "", timer: null, keepMusic: null };
+const editSig = () => JSON.stringify([proj.musicId, proj.clips.map(c => ({ ...c, id: 0 }))]);
+function autosave(now) {
+  clearTimeout(EDIT.timer); EDIT.timer = null;
+  if (EDIT.at === null || editSig() === EDIT.sig) return;
+  const all = readProjects(), i = all.findIndex(x => x.savedAt === EDIT.at); if (i < 0) { EDIT.at = null; return; }
+  const m = curMusic(), keep = !proj.musicId && EDIT.keepMusic;   // si su musica ya no existe, no se pierde la referencia
+  all[i] = { ...all[i], musicId: keep ? EDIT.keepMusic.id : proj.musicId, musicName: keep ? EDIT.keepMusic.name : (m ? m.name : null), clips: proj.clips.map(c => ({ ...c })) };
+  lsSet(PROJ_KEY, JSON.stringify(all)); EDIT.sig = editSig(); renderProjects(); stSet("✓ Cambios guardados solos en «" + all[i].name + "».");
+}
+function scheduleAutosave() { if (EDIT.at === null) return; clearTimeout(EDIT.timer); EDIT.timer = setTimeout(autosave, 500); }
 function loadProject(p) {
+  EDIT.at = null; clearTimeout(EDIT.timer); EDIT.keepMusic = null;
   proj.clips = p.clips.map(c => ({ ...c, id: clipSeq++, steps: c.steps ? c.steps.map(s => ({ ...s })) : undefined }));
   const found = p.musicId && allTracks().find(t => t.id === p.musicId);
   setMusic(found ? p.musicId : null); selId = null; renderStudio(); $("projName").value = p.name;
@@ -1317,7 +1331,7 @@ $("btnSaveProj").onclick = () => {
   const name = $("projName").value.trim(); if (!name) { stSet("Escribe un nombre para guardar la pista."); $("projName").focus(); return; }
   const all = readProjects().filter(p => p.name !== name), m = curMusic();
   all.unshift({ name, musicId: proj.musicId, musicName: m ? m.name : null, clips: proj.clips.map(c => ({ ...c })), savedAt: Date.now() });
-  lsSet(PROJ_KEY, JSON.stringify(all)); renderProjects(); stSet("Pista guardada con su música. También aparece en el panel, debajo de los efectos.");
+  EDIT.at = null; lsSet(PROJ_KEY, JSON.stringify(all)); renderProjects(); stSet("Pista guardada con su música. También aparece en el panel, debajo de los efectos.");
 };
 
 // --- secuencias con musica en el panel de control ---
@@ -1349,7 +1363,9 @@ function renderProjFx() {
 function editProj(p) {
   panelStopProj();
   if (!studio.open) $("btnStudio").onclick();
-  stStop(); if (loadProject(p)) stSet("Editando: " + p.name + ". Cambia lo que quieras y toca Guardar (con el mismo nombre se reemplaza).");
+  stStop(); const ok = loadProject(p);
+  EDIT.at = p.savedAt; EDIT.sig = editSig(); EDIT.keepMusic = p.musicId && !proj.musicId ? { id: p.musicId, name: p.musicName } : null;
+  if (ok) stSet("Editando «" + p.name + "». Todo lo que cambies se guarda solo.");
 }
 function playProj(p) {
   const id = String(p.savedAt);
@@ -1518,7 +1534,7 @@ async function syncOnFile(m) {
 $("btnStudio").onclick = () => { if (!studio.open) { studio.showModal(); rebuildMusicSel(); renderPalette(); renderProjects(); renderStudio(); } };
 $("btnCloseStudio").onclick = () => studio.close();
 studio.addEventListener("click", e => { if (e.target === studio) studio.close(); });
-studio.addEventListener("close", () => { stStop(); });
+studio.addEventListener("close", () => { stStop(); autosave(true); EDIT.at = null; });
 studio.addEventListener("keydown", e => {
   const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
   if (e.code === "Space" && !typing && e.target.tagName !== "BUTTON") { e.preventDefault(); stPlay(); }
