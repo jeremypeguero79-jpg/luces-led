@@ -153,6 +153,14 @@
   .fx-edit { font-style:normal; position:absolute; top:10px; right:10px; width:34px; height:34px; display:grid; place-items:center; border-radius:11px; background:#ffffff14; border:1px solid #ffffff1f; color:#d9d0ff; cursor:pointer; transition:background .2s,transform .12s; }
   .fx-edit:hover { background:#7c5cff55; } .fx-edit:active { transform:scale(.92); }
   .fx.proj.paused { border-color:#ffb04a88; }
+  .st-videos { margin:10px 0 4px; padding:12px; border:1px solid #9fe3ff26; border-radius:16px; background:#9fe3ff08; }
+  .st-vhead { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  .st-vlist { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .vempty { color:var(--mut); font-size:13px; }
+  .vchip { width:auto; display:inline-flex; align-items:center; gap:8px; padding:9px 13px; border-radius:12px; font-size:14px; background:#1b2630; border:1px solid #9fe3ff44; }
+  .vchip b { font-weight:600; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .vchip small { color:var(--mut); }
+  .vchip.on { background:#1f3a4d; border-color:#9fe3ff; box-shadow:0 0 0 1px #9fe3ff,0 0 18px #4aa8ff55; }
+  .vchip .x { padding:0 5px; border-radius:6px; color:#ff9b9b; font-weight:700; text-decoration:none; }
   .track.vtrack { height:58px; }
   .clip.vclip { border-color:#9fe3ff88; background-image:repeating-linear-gradient(90deg,#0000 0 14px,#0006 14px 16px); }
   .clip.vclip.missing { opacity:.55; outline:1px dashed #ffb04a; }
@@ -361,7 +369,10 @@
       <span id="bpmWrap" hidden><span class="note">BPM de tu canción:</span> <input class="st-num" id="bpmInput" type="number" min="40" max="240" placeholder="ej. 120"></span>
       <span id="musicInfo" class="note"></span>
       <button type="button" class="filebtn" id="musicDel" hidden style="width:auto">🗑 Quitar esta música</button>
-      <label class="filebtn">🎬 Subir video<input type="file" id="videoFile" accept="video/*" multiple hidden></label>
+    </div>
+    <div class="st-videos">
+      <div class="st-vhead"><label class="filebtn">🎬 Subir video<input type="file" id="videoFile" accept="video/*" multiple hidden></label><span id="videoNote" class="note">Tus videos salen aquí. Tócalo y luego toca la pista de videos para ponerlo.</span></div>
+      <div class="st-vlist" id="stVideos"></div>
     </div>
 
     <div class="st-transport">
@@ -957,8 +968,30 @@ function paletteItems() {
   readSaved().forEach(e => items.push({ key:"seq:" + e.savedAt, kind:"seq", ref:"my:" + e.savedAt, name:e.name, g:gradientOf(e.steps), steps:e.steps }));
   [["Rojo","#ff0000"],["Verde","#00ff3c"],["Azul","#003cff"],["Blanco","#ffffff"],["Rosa","#ff288c"]].forEach(([n, c]) => items.push({ key:"color:" + c, kind:"color", ref:c, name:n, g:c, color:c }));
   items.push({ key:"off:off", kind:"off", ref:"off", name:"Apagado", g:"#000" });
-  userVideos.forEach(v => items.push({ key:"video:" + v.id, kind:"video", ref:v.id, name:"🎬 " + v.name, g:"linear-gradient(90deg,#1b1b2a,#3b3560,#1b1b2a)", dur:v.duration || 5 }));
   return items;
+}
+const videoItems = () => userVideos.map(v => ({ key:"video:" + v.id, kind:"video", ref:v.id, name:"🎬 " + v.name, g:"linear-gradient(90deg,#1b1b2a,#3b3560,#1b1b2a)", dur:v.duration || 10 }));
+const vNote = t => { const el = $("videoNote"); if (el) el.textContent = t; };
+function renderVideoList() {
+  const box = $("stVideos"); if (!box) return;
+  box.innerHTML = "";
+  if (!userVideos.length) { box.innerHTML = '<div class="vempty">Todavía no has subido videos. Toca «Subir video» y elige uno de tu dispositivo.</div>'; return; }
+  videoItems().forEach(it => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "vchip" + (armedItem && armedItem.key === it.key ? " on" : "");
+    b.innerHTML = "<b></b><small></small><u class='x' title='Quitar este video'>×</u>";
+    b.querySelector("b").textContent = it.name; b.querySelector("small").textContent = it.dur ? fmt(it.dur) : "";
+    b.onclick = () => {
+      armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
+      vNote(armedItem ? "«" + it.name.replace("🎬 ", "") + "» listo: toca la pista de videos donde quieras ponerlo (o usa «En el cursor»)." : "Video soltado.");
+    };
+    b.querySelector(".x").onclick = async ev => {
+      ev.stopPropagation(); if (!confirm("¿Quitar el video \"" + it.name.replace("🎬 ", "") + "\" de tu lista?")) return;
+      const i = userVideos.findIndex(v => v.id === it.ref); if (i >= 0) { try { URL.revokeObjectURL(userVideos[i].url); } catch (e) {} userVideos.splice(i, 1); }
+      try { await MDB.del(it.ref, "videos"); } catch (e) {}
+      if (armedItem && armedItem.key === it.key) armedItem = null; renderPalette(); renderStudio(); vNote("Video quitado.");
+    };
+    box.appendChild(b);
+  });
 }
 function renderPalette() {
   const box = $("stPalette"); if (!box) return;
@@ -971,18 +1004,9 @@ function renderPalette() {
       armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
       stSet(armedItem ? `"${it.name}" listo: toca la pista ${it.kind === "video" ? "de videos" : "de efectos"} donde lo quieras (o usa "En el cursor").` : "Soltado.");
     };
-    if (it.kind === "video") {
-      const x = document.createElement("u"); x.className = "x"; x.textContent = "×"; x.title = "Quitar este video";
-      x.onclick = async ev => {
-        ev.stopPropagation(); if (!confirm("¿Quitar el video \"" + it.name.replace("🎬 ", "") + "\" de tu lista?")) return;
-        const i = userVideos.findIndex(v => v.id === it.ref); if (i >= 0) { try { URL.revokeObjectURL(userVideos[i].url); } catch (e) {} userVideos.splice(i, 1); }
-        try { await MDB.del(it.ref, "videos"); } catch (e) {}
-        if (armedItem && armedItem.key === it.key) armedItem = null; renderPalette(); renderStudio();
-      };
-      b.appendChild(x);
-    }
     box.appendChild(b);
   });
+  renderVideoList();
 }
 const defaultDur = it => it.kind === "video" ? Math.max(0.5, it.dur || 5) : it.kind === "seq" ? Math.max(2, it.steps.reduce((a, s) => a + (+s.seconds || 1), 0)) : (curBpm() ? 480 / curBpm() : 4);
 const makeClip = (it, start, dur) => ({ id: clipSeq++, kind: it.kind, ref: it.ref, name: it.name, g: it.g, start: Math.max(0, round2(start)), dur: Math.max(0.2, round2(dur)),
@@ -1183,7 +1207,7 @@ function quickDuration(url, kind = "audio") {
   return new Promise((ok, no) => {
     const a = document.createElement(kind); a.preload = "metadata";
     a.onloadedmetadata = () => ok(isFinite(a.duration) ? a.duration : 0); a.onerror = () => no(new Error("audio"));
-    a.src = url; setTimeout(() => ok(0), 4000);
+    a.src = url; setTimeout(() => ok(0), kind === "video" ? 20000 : 4000);
   });
 }
 $("musicFile").onchange = async e => {
@@ -1386,11 +1410,13 @@ function vidSend(m) {
 $("videoFile").onchange = async e => {
   const files = Array.from(e.target.files); e.target.value = "";
   for (const f of files) {
+    vNote("Cargando «" + f.name + "»…");
     const v = { id: "v:" + Date.now() + Math.random().toString(36).slice(2, 5), name: f.name.replace(/\.[^.]+$/, ""), blob: f, url: URL.createObjectURL(f), duration: 0, added: Date.now() };
-    try { v.duration = await quickDuration(v.url, "video"); } catch (err) { URL.revokeObjectURL(v.url); stSet("No pude leer el video «" + f.name + "»."); continue; }
-    userVideos.push(v); renderPalette();
-    try { await persistVideo(v); stSet("Video «" + v.name + "» guardado. Tócalo en la lista y luego toca la pista de videos."); }
-    catch (err) { stSet("El video se cargó pero no se pudo guardar en este dispositivo (se perderá al cerrar)."); }
+    try { v.duration = await quickDuration(v.url, "video"); }
+    catch (err) { URL.revokeObjectURL(v.url); vNote("No pude abrir «" + f.name + "»: este navegador no lee ese formato de video. Prueba con un MP4 (H.264) o WebM."); continue; }
+    userVideos.push(v); renderPalette();                       // aparece de inmediato en la lista de videos
+    try { await persistVideo(v); vNote("✓ «" + v.name + "» agregado a tus videos" + (v.duration ? "" : " (no pude saber cuánto dura; le puse 10 s, puedes estirarlo)") + ". Tócalo y luego toca la pista de videos."); }
+    catch (err) { vNote("«" + v.name + "» se agregó pero no se pudo guardar en este dispositivo (se perderá al cerrar la app)."); }
   }
 };
 
