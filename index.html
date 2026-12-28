@@ -167,7 +167,7 @@
   .chip-fx .x { margin-left:4px; padding:0 4px; border-radius:6px; color:#ff9b9b; font-weight:700; cursor:pointer; text-decoration:none; }
   dialog#vstage { border:0; padding:0; margin:0; width:100vw; height:100vh; max-width:none; max-height:none; background:#000; overflow:hidden; }
   dialog#vstage::backdrop { background:#000; }
-  #vstageVid { width:100%; height:100%; object-fit:contain; background:#000; opacity:0; transition:opacity .15s; }
+  #vstageVid { width:100%; height:100%; object-fit:contain; background:#000; opacity:0; transition:opacity .06s linear; }
   #vstageHint { position:absolute; left:0; right:0; bottom:28px; text-align:center; color:#7b7b8c; font-size:14px; pointer-events:none; }
   #vstage button { position:absolute; width:auto; padding:8px 14px; border-radius:12px; background:#ffffff1c; border:1px solid #ffffff2e; opacity:.0; transition:opacity .25s; }
   #vstage:hover button, #vstage button:focus { opacity:.85; }
@@ -208,7 +208,15 @@
   .clip .lh { position:absolute; left:0; top:0; bottom:0; width:16px; cursor:ew-resize; background:linear-gradient(270deg,transparent,#000a); }
   .clip .lh::after { content:""; position:absolute; left:5px; top:30%; bottom:30%; width:2px; border-radius:2px; background:#fff9; }
   .selvid { flex:1 1 100%; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-  .selvid[hidden] { display:none; }
+  .selvid[hidden], .selfade[hidden] { display:none; }
+  .selfade { flex:1 1 100%; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+  .selfade .st-num { width:72px; } .fchk { display:inline-flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--txt); }
+  .fchk input { width:auto; accent-color:#8b70ff; }
+  .clip .fd { position:absolute; top:0; bottom:0; pointer-events:none; z-index:1; } .clip .fi { left:0; background:linear-gradient(90deg,#000d,transparent); } .clip .fo { right:0; background:linear-gradient(270deg,#000d,transparent); }
+  .cutbtn { display:none; position:absolute; right:22px; bottom:5px; width:auto; padding:3px 9px; border-radius:8px; font-size:11px; background:#000b; border:1px solid #ffffff55; z-index:3; }
+  .clip:hover .cutbtn, .clip.sel .cutbtn { display:block; }
+  .vchip .vth { width:28px; height:28px; object-fit:cover; border-radius:6px; }
+  #vstageImg { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; transition:opacity .06s linear; }
   .selvid video { width:240px; max-width:100%; max-height:140px; border-radius:10px; background:#000; }
   .selvid .hint { flex:1 1 200px; color:var(--mut); font-size:12px; }
   .clip .rh::after { content:""; position:absolute; right:5px; top:30%; bottom:30%; width:2px; border-radius:2px; background:#fff9; }
@@ -352,6 +360,7 @@
 
 <dialog id="vstage">
   <video id="vstageVid" playsinline></video>
+  <img id="vstageImg" alt="">
   <div id="vstageHint"></div>
   <button id="vstageFs" type="button">⛶ Pantalla completa</button>
   <button id="vstageX" type="button" aria-label="Cerrar pantalla de video">×</button>
@@ -377,7 +386,7 @@
       <button type="button" class="filebtn" id="musicDel" hidden style="width:auto">🗑 Quitar esta música</button>
     </div>
     <div class="st-videos">
-      <div class="st-vhead"><label class="filebtn">🎬 Subir video<input type="file" id="videoFile" accept="video/*" multiple hidden></label><span id="videoNote" class="note">Tus videos salen aquí. Tócalo y luego toca la pista de videos para ponerlo.</span></div>
+      <div class="st-vhead"><label class="filebtn">🎬 Subir video<input type="file" id="videoFile" accept="video/*" multiple hidden></label><label class="filebtn">🖼 Subir imagen<input type="file" id="imageFile" accept="image/*" multiple hidden></label><span id="videoNote" class="note">Tus videos salen aquí. Tócalo y luego toca la pista de videos para ponerlo.</span></div>
       <div class="st-vlist" id="stVideos"></div>
     </div>
 
@@ -407,6 +416,11 @@
       <div class="nm" id="selName"></div>
       <div><label for="selStart">Empieza (s)</label><input class="st-num" id="selStart" type="number" step="0.05" min="0"></div>
       <div><label for="selDur">Dura (s)</label><input class="st-num" id="selDur" type="number" step="0.05" min="0.2"></div>
+      <button id="selCut" type="button">✂ Cortar en el cursor</button>
+      <div class="selfade" id="selFade" hidden>
+        <label class="fchk"><input type="checkbox" id="selFadeIn"> Fade al entrar</label><input class="st-num" id="selFadeInS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
+        <label class="fchk"><input type="checkbox" id="selFadeOut"> Fade al salir</label><input class="st-num" id="selFadeOutS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
+      </div>
       <div id="selTrimWrap" hidden><label for="selTrim">Empieza en el seg. (del video)</label><input class="st-num" id="selTrim" type="number" step="0.05" min="0"></div>
       <div id="selColorWrap" hidden><label for="selColor">Color</label><input type="color" id="selColor"></div>
       <div class="selvid" id="selVid" hidden>
@@ -962,7 +976,9 @@ const MDB = {
 };
 // Videos subidos (se guardan en este dispositivo; se muestran en la computadora)
 const userVideos = [];
-const persistVideo = v => MDB.put({ id: v.id, name: v.name, blob: v.blob, duration: v.duration, added: v.added }, "videos");
+const isMedia = c => c.kind === "video" || c.kind === "image";
+const persistVideo = v => MDB.put({ id: v.id, name: v.name, blob: v.blob, duration: v.duration, added: v.added, mtype: v.mtype || "video" }, "videos");
+const mediaOf = id => userVideos.find(v => v.id === id);
 const persistTrack = t => MDB.put({ id: t.id, name: t.name, blob: t.blob, duration: t.duration, peaks: t.peaks, bpm: t.bpm, added: t.added });
 const curMusic = () => allTracks().find(t => t.id === proj.musicId) || null;
 const curBpm = () => { const m = curMusic(); return m && m.bpm ? m.bpm : null; };
@@ -986,26 +1002,30 @@ function paletteItems() {
   items.push({ key:"off:off", kind:"off", ref:"off", name:"Apagado", g:"#000" });
   return items;
 }
-const videoItems = () => userVideos.map(v => ({ key:"video:" + v.id, kind:"video", ref:v.id, name:"🎬 " + v.name, g:"linear-gradient(90deg,#1b1b2a,#3b3560,#1b1b2a)", dur:v.duration || 10 }));
+const videoItems = () => userVideos.map(v => v.mtype === "image"
+  ? ({ key:"image:" + v.id, kind:"image", ref:v.id, name:"🖼 " + v.name, g:"linear-gradient(90deg,#10302e,#1f5c55,#10302e)", dur:5 })
+  : ({ key:"video:" + v.id, kind:"video", ref:v.id, name:"🎬 " + v.name, g:"linear-gradient(90deg,#1b1b2a,#3b3560,#1b1b2a)", dur:v.duration || 10 }));
+const mediaName = n => n.replace(/^(🎬|🖼) /, "");
 const vNote = t => { const el = $("videoNote"); if (el) el.textContent = t; };
 function renderVideoList() {
   const box = $("stVideos"); if (!box) return;
   box.innerHTML = "";
-  if (!userVideos.length) { box.innerHTML = '<div class="vempty">Todavía no has subido videos. Toca «Subir video» y elige uno de tu dispositivo.</div>'; return; }
+  if (!userVideos.length) { box.innerHTML = '<div class="vempty">Todavía no has subido videos ni imágenes. Toca «Subir video» o «Subir imagen» y elige uno de tu dispositivo.</div>'; return; }
   videoItems().forEach(it => {
     const b = document.createElement("button"); b.type = "button"; b.className = "vchip" + (armedItem && armedItem.key === it.key ? " on" : "");
-    b.innerHTML = "<b></b><small></small><u class='x' title='Quitar este video'>×</u>";
+    b.innerHTML = "<img class='vth' alt=''><b></b><small></small><u class='x' title='Quitar'>×</u>";
     const vv = userVideos.find(v => v.id === it.ref) || {};
-    b.querySelector("b").textContent = it.name; b.querySelector("small").textContent = (it.dur ? fmt(it.dur) : "") + (vv.remote ? " · en la compu" : ""); if (vv.remote) b.title = "Este video está en la computadora; la tablet solo guarda su nombre.";
+    const th = b.querySelector(".vth"); if (it.kind === "image" && vv.url) th.src = vv.url; else th.remove();
+    b.querySelector("b").textContent = it.name; b.querySelector("small").textContent = (it.kind === "image" ? "" : (it.dur ? fmt(it.dur) : "")) + (vv.remote ? (it.kind === "image" ? "en la compu" : " · en la compu") : ""); if (vv.remote) b.title = "Este video está en la computadora; la tablet solo guarda su nombre.";
     b.onclick = () => {
       armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
-      vNote(armedItem ? "«" + it.name.replace("🎬 ", "") + "» listo: toca la pista de videos donde quieras ponerlo (o usa «En el cursor»)." : "Video soltado.");
+      vNote(armedItem ? "«" + mediaName(it.name) + "» listo: toca la pista de videos donde quieras ponerlo (o usa «En el cursor»)." : "Soltado.");
     };
     b.querySelector(".x").onclick = async ev => {
-      ev.stopPropagation(); if (!confirm("¿Quitar el video \"" + it.name.replace("🎬 ", "") + "\" de tu lista?")) return;
+      ev.stopPropagation(); if (!confirm("¿Quitar \"" + mediaName(it.name) + "\" de tu lista?")) return;
       const i = userVideos.findIndex(v => v.id === it.ref); if (i >= 0) { try { if (userVideos[i].url) URL.revokeObjectURL(userVideos[i].url); } catch (e) {} if (userVideos[i].remote) removeStub(it.ref); userVideos.splice(i, 1); }
       try { await MDB.del(it.ref, "videos"); } catch (e) {}
-      if (armedItem && armedItem.key === it.key) armedItem = null; renderPalette(); renderStudio(); vNote("Video quitado.");
+      if (armedItem && armedItem.key === it.key) armedItem = null; renderPalette(); renderStudio(); vNote("Quitado.");
     };
     box.appendChild(b);
   });
@@ -1019,15 +1039,15 @@ function renderPalette() {
     b.innerHTML = "<i></i><span></span>"; b.querySelector("i").style.background = it.g; b.querySelector("span").textContent = it.name;
     b.onclick = () => {
       armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
-      stSet(armedItem ? `"${it.name}" listo: toca la pista ${it.kind === "video" ? "de videos" : "de efectos"} donde lo quieras (o usa "En el cursor").` : "Soltado.");
+      stSet(armedItem ? `"${it.name}" listo: toca la pista ${isMedia(it) ? "de videos" : "de efectos"} donde lo quieras (o usa "En el cursor").` : "Soltado.");
     };
     box.appendChild(b);
   });
   renderVideoList();
 }
-const defaultDur = it => it.kind === "video" ? Math.max(0.5, it.dur || 5) : it.kind === "seq" ? Math.max(2, it.steps.reduce((a, s) => a + (+s.seconds || 1), 0)) : (curBpm() ? 480 / curBpm() : 4);
+const defaultDur = it => it.kind === "image" ? 5 : it.kind === "video" ? Math.max(0.5, it.dur || 5) : it.kind === "seq" ? Math.max(2, it.steps.reduce((a, s) => a + (+s.seconds || 1), 0)) : (curBpm() ? 480 / curBpm() : 4);
 const makeClip = (it, start, dur) => ({ id: clipSeq++, kind: it.kind, ref: it.ref, name: it.name, g: it.g, start: Math.max(0, round2(start)), dur: Math.max(0.2, round2(dur)),
-  steps: it.steps ? it.steps.map(s => ({ ...s })) : undefined, color: it.color, trim: it.kind === "video" ? 0 : undefined });
+  steps: it.steps ? it.steps.map(s => ({ ...s })) : undefined, color: it.color, trim: it.kind === "video" ? 0 : undefined, fadeIn: 0, fadeOut: 0 });
 const pushUndo = () => { undoSnap = JSON.stringify(proj.clips); };
 function placeClip(it, t) {
   pushUndo(); const c = makeClip(it, snap(t), defaultDur(it));
@@ -1048,12 +1068,17 @@ function renderClips() {
   const box = $("trackFx"), vb = $("trackVid");
   box.innerHTML = '<span class="tl-tag">Efectos</span>'; vb.innerHTML = '<span class="tl-tag">Videos · pantalla de la compu</span>';
   proj.clips.forEach(c => {
-    const isV = c.kind === "video", miss = isV && !userVideos.some(v => v.id === c.ref);
+    const isV = isMedia(c), miss = isV && !mediaOf(c.ref);
     const el = document.createElement("div"); el.className = "clip" + (isV ? " vclip" : "") + (miss ? " missing" : "") + (c.id === selId ? " sel" : ""); el.dataset.id = c.id;
     if (miss) el.title = "Este video no está en este dispositivo";
     el.style.left = c.start * pps + "px"; el.style.width = Math.max(8, c.dur * pps) + "px"; el.style.background = isV ? "repeating-linear-gradient(90deg,#0000 0 14px,#0006 14px 16px)," + c.g : c.g;
     el.innerHTML = (isV ? "<i class='lh'></i>" : "") + "<span></span><i class='rh'></i>";
-    el.querySelector("span").textContent = c.name + (isV && c.trim > 0.05 ? "  ✂ desde " + c.trim.toFixed(1) + "s" : "");
+    el.querySelector("span").textContent = c.name + (c.kind === "video" && c.trim > 0.05 ? "  ✂ desde " + c.trim.toFixed(1) + "s" : "");
+    if (isV) {                                           // rampas de fade y boton Cortar
+      if (c.fadeIn > 0) { const f = document.createElement("b"); f.className = "fd fi"; f.style.width = Math.min(c.fadeIn, c.dur) * pps + "px"; el.appendChild(f); }
+      if (c.fadeOut > 0) { const f = document.createElement("b"); f.className = "fd fo"; f.style.width = Math.min(c.fadeOut, c.dur) * pps + "px"; el.appendChild(f); }
+    }
+    if (c.kind !== "seq" && c.dur * pps >= 64) { const cb = document.createElement("button"); cb.type = "button"; cb.className = "cutbtn"; cb.textContent = c.dur * pps >= 150 ? "✂ Cortar" : "✂"; cb.title = "Cortar (dividir en dos)"; cb.onpointerdown = ev => ev.stopPropagation(); cb.onclick = ev => { ev.stopPropagation(); selId = c.id; splitClip(c); }; el.appendChild(cb); }
     bindClip(el, c); (isV ? vb : box).appendChild(el);
   });
 }
@@ -1080,11 +1105,25 @@ function renderStudio() {
 }
 
 // --- clips: arrastrar / estirar ---
-const vidDur = c => { const v = userVideos.find(x => x.id === c.ref); return v && v.duration > 0 ? v.duration : Infinity; };
+const vidDur = c => { const v = mediaOf(c.ref); return v && v.duration > 0 ? v.duration : Infinity; };
 function clampVid(c) {
   if (c.kind !== "video") return; const vd = vidDur(c);
   c.trim = Math.max(0, Math.min(round2(c.trim || 0), isFinite(vd) ? Math.max(0, vd - 0.2) : 1e9));
   if (isFinite(vd)) c.dur = Math.max(0.2, Math.min(c.dur, round2(vd - c.trim)));
+}
+// Cortar: divide el clip en dos clips independientes (en el cursor si cae dentro; si no, a la mitad)
+function splitClip(c, at) {
+  if (!c || c.kind === "seq") return false;
+  const cur = at !== undefined ? at : getT(), min = 0.2;
+  let t = cur > c.start + min && cur < c.start + c.dur - min ? cur : c.start + c.dur / 2;
+  if (c.dur < min * 2) { stSet("Ese clip es muy corto para cortarlo."); return false; }
+  pushUndo(); const d1 = round2(t - c.start), d2 = round2(c.dur - d1);
+  const b = { ...c, id: clipSeq++, steps: c.steps ? c.steps.map(x => ({ ...x })) : undefined, start: round2(c.start + d1), dur: d2 };
+  if (c.kind === "video") b.trim = round2((c.trim || 0) + d1);
+  c.dur = d1; c.fadeOut = 0; b.fadeIn = 0;                // el fade de entrada se queda en la primera parte y el de salida en la segunda
+  proj.clips.push(b); selId = b.id; renderStudio();
+  stSet("✂ Cortado en " + fmt(b.start) + ". Ahora son dos clips: muévelos o estíralos por separado.");
+  return true;
 }
 function bindClip(el, c) {
   el.addEventListener("pointerdown", e => {
@@ -1107,8 +1146,8 @@ function bindClip(el, c) {
       moved = true;
       const dt = xToT(ev.clientX) - grab;
       if (left) {                                              // cortar el inicio del video: lo de adentro no se corre
-        let delta = sticky(s0 + dt) - s0; delta = Math.min(Math.max(delta, -t0, -s0), d0 - 0.2);
-        c.start = round2(s0 + delta); c.trim = round2(t0 + delta); c.dur = round2(d0 - delta);
+        let delta = sticky(s0 + dt) - s0; delta = Math.min(Math.max(delta, c.kind === "video" ? Math.max(-t0, -s0) : -s0), d0 - 0.2);
+        c.start = round2(s0 + delta); if (c.kind === "video") c.trim = round2(t0 + delta); c.dur = round2(d0 - delta);
       }
       else if (resize) { const end = sticky(s0 + d0 + dt); c.dur = Math.max(0.2, round2(end - c.start)); clampVid(c); }
       else c.start = Math.max(0, round2(sticky(s0 + dt)));
@@ -1149,7 +1188,8 @@ function renderSel() {
   const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
   $("selName").textContent = c.name; syncSelInputs();
   $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
-  const isV = c.kind === "video"; $("selTrimWrap").hidden = !isV;
+  const isM = isMedia(c), isV = c.kind === "video"; $("selTrimWrap").hidden = !isV; $("selFade").hidden = !isM; $("selCut").hidden = c.kind === "seq";
+  if (isM) { $("selFadeIn").checked = c.fadeIn > 0; $("selFadeInS").value = (c.fadeIn > 0 ? c.fadeIn : 0.5); $("selFadeOut").checked = c.fadeOut > 0; $("selFadeOutS").value = (c.fadeOut > 0 ? c.fadeOut : 0.5); }
   const pv = $("selPrev"), vHere = isV && userVideos.find(x => x.id === c.ref && x.url);
   $("selVid").hidden = !vHere;
   if (isV) {
@@ -1158,6 +1198,13 @@ function renderSel() {
     if (!v) { pv.removeAttribute("src"); delete pv.dataset.ref; }
   } else if (pv.dataset.ref) { pv.pause(); pv.removeAttribute("src"); delete pv.dataset.ref; }
 }
+$("selCut").onclick = () => { const c = selClip(); if (c) splitClip(c); };
+function setFade(which) {
+  const c = selClip(); if (!c || !isMedia(c)) return; pushUndo();
+  const on = $("sel" + which).checked, v = Math.max(0.1, Math.min(+$("sel" + which + "S").value || 0.5, c.dur));
+  c["fade" + which.slice(4)] = on ? round2(v) : 0; renderStudio();
+}
+["FadeIn", "FadeOut"].forEach(w => { $("sel" + w).onchange = () => setFade(w); $("sel" + w + "S").onchange = () => { $("sel" + w).checked = true; setFade(w); }; });
 $("selTrim").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.trim = Math.max(0, round2(+e.target.value || 0)); clampVid(c); renderStudio(); };
 $("selMarkIn").onclick = () => {
   const c = selClip(), pv = $("selPrev"); if (!c || c.kind !== "video") return;
@@ -1198,7 +1245,7 @@ function autoFillByEnergy(m) {
     const k = e >= hi ? "high" : e >= lo ? "mid" : "low", pid = pools[k][idx[k]++ % pools[k].length], p = PRESETS.find(x => x.id === pid), st = i * win;
     clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, st, Math.min(win, m.duration - st)));
   });
-  proj.clips = proj.clips.filter(c => c.kind === "video").concat(clips); selId = null; renderStudio(); seekTo(0);
+  proj.clips = proj.clips.filter(isMedia).concat(clips); selId = null; renderStudio(); seekTo(0);
   stSet("Listo: puse efectos fuertes donde la música suena fuerte y suaves donde baja." + (m.bpm ? "" : " Si escribes el BPM se pegan mejor al ritmo."));
 }
 function autoFill() {
@@ -1215,7 +1262,7 @@ function autoFill() {
       clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, (s.bar + b) * barSec, len * barSec));
     }
   });
-  proj.clips = proj.clips.filter(c => c.kind === "video").concat(clips); selId = null; renderStudio(); seekTo(0);
+  proj.clips = proj.clips.filter(isMedia).concat(clips); selId = null; renderStudio(); seekTo(0);
   stSet("Listo: puse efectos siguiendo las partes de la canción. Muévelos, quítalos o cámbialos como quieras (también puedes deshacer).");
 }
 $("stAuto").onclick = autoFill;
@@ -1310,7 +1357,7 @@ function tick() {
   if (t >= end - 0.02) { stStop(); stSet("Terminó la pista."); return; }
   if (T.vsent && Date.now() - T.hb > 1000) { T.hb = Date.now(); vidSend({ s:"pos", pos:t }); }
   const tl = t + syncMs / 1000; let a = null;
-  for (const c of proj.clips) if (c.kind !== "video" && c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
+  for (const c of proj.clips) if (!isMedia(c) && c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
   const id = a ? a.id : null;
   if (id !== T.active) { T.active = id; runClip(a); }
 }
@@ -1451,7 +1498,7 @@ function playProj(p) {
 }
 
 // ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
-const vclips = () => proj.clips.filter(c => c.kind === "video").map(c => ({ ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, name:c.name }));
+const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, name:c.name }));
 function vidSend(m) {
   if (mode === "remote") stageCtl(m);                                   // la computadora reproduce ella misma
   else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }   // la tablet manda el tiempo a la computadora
@@ -1469,38 +1516,65 @@ $("videoFile").onchange = async e => {
   }
 };
 
+$("imageFile").onchange = async e => {
+  const files = Array.from(e.target.files); e.target.value = "";
+  for (const f of files) {
+    vNote("Cargando «" + f.name + "»…");
+    const v = { id: "v:" + Date.now() + Math.random().toString(36).slice(2, 5), name: f.name.replace(/\.[^.]+$/, ""), blob: f, url: URL.createObjectURL(f), duration: 0, added: Date.now(), mtype: "image" };
+    try { await new Promise((ok, no) => { const im = new Image(); im.onload = ok; im.onerror = no; im.src = v.url; }); }
+    catch (err) { URL.revokeObjectURL(v.url); vNote("No pude abrir «" + f.name + "»: no parece una imagen que este navegador lea (prueba JPG, PNG o WebP)."); continue; }
+    userVideos.push(v); renderPalette();
+    try { await persistVideo(v); if (mode === "remote") sendVideoMeta(); else notifyNewFiles(); vNote("✓ «" + v.name + "» agregada. Tócala y luego toca la pista de videos."); }
+    catch (err) { vNote("«" + v.name + "» se agregó pero no se pudo guardar en este dispositivo (se perderá al cerrar la app)."); }
+  }
+};
+
 // Pantalla de video (en la computadora): negro, y cada video aparece a pantalla completa cuando le toca
-const vstage = $("vstage"), vvid = $("vstageVid");
+const vstage = $("vstage"), vvid = $("vstageVid"), vimg = $("vstageImg");
 const SG = { clock:{ playing:false, pos:0, t0:0 }, clips:[], cur:undefined, armed:false, local:false, timer:null };
 const sgPos = () => SG.clock.playing ? SG.clock.pos + (performance.now() - SG.clock.t0) / 1000 : SG.clock.pos;
 const sgHint = t => { $("vstageHint").textContent = t || ""; };
 function sgFull() { if (!document.fullscreenElement && vstage.requestFullscreen) vstage.requestFullscreen().catch(() => {}); }
 function sgOpen() {
   if (!vstage.open) vstage.showModal();
-  if (!SG.timer) SG.timer = setInterval(sgTick, 60);
+  if (!SG.timer) SG.timer = setInterval(sgTick, 40);
   $("vstageFs").hidden = !!document.fullscreenElement;
 }
 function sgHide() {
-  vvid.pause(); vvid.style.opacity = 0; SG.cur = undefined;
+  vvid.pause(); vvid.style.opacity = 0; vimg.style.opacity = 0; SG.cur = undefined;
   if (SG.armed) { sgHint("Pantalla lista · Esc para salir"); return; }
   clearInterval(SG.timer); SG.timer = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (vstage.open) vstage.close();
 }
+function sgOpacity(a, pos) {                             // fade a negro al entrar y al salir
+  let op = 1; if (a.fadeIn > 0) op = Math.min(op, (pos - a.start) / a.fadeIn); if (a.fadeOut > 0) op = Math.min(op, (a.start + a.dur - pos) / a.fadeOut);
+  return Math.max(0, Math.min(1, op));
+}
 function sgTick() {
   if (!vstage.open) return;
   const pos = sgPos(); let a = null;
   for (const c of SG.clips) if (pos >= c.start && pos < c.start + c.dur && (!a || c.start >= a.start)) a = c;
-  const key = a ? a.ref + "@" + a.start : null;
+  const key = a ? (a.kind || "video") + ":" + a.ref + "@" + a.start : null;
+  let switched = false;
   if (key !== SG.cur) {
-    SG.cur = key;
-    if (!a) { vvid.pause(); vvid.style.opacity = 0; sgHint(SG.armed && !SG.clock.playing ? "Pantalla lista · Esc para salir" : ""); return; }
+    SG.cur = key; SG.el = null; switched = true; vvid.pause(); vvid.style.opacity = 0; vimg.style.opacity = 0;
+    if (!a) { sgHint(SG.armed && !SG.clock.playing ? "Pantalla lista · Esc para salir" : ""); return; }
     const v = userVideos.find(x => x.id === a.ref);
-    if (!v) { vvid.pause(); vvid.style.opacity = 0; sgHint("Falta el video «" + a.name.replace("🎬 ", "") + "» en esta computadora (se está trayendo de la tablet)…"); return; }
+    if (!v || !v.url) { sgHint("Falta «" + a.name.replace(/^(🎬|🖼) /, "") + "» en esta computadora (se está trayendo de la tablet)…"); return; }
     sgHint("");
-    vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; vvid.play().catch(() => {}); }); };
-    vvid.muted = false; vvid.src = v.url; vvid.style.opacity = 1;
-  } else if (a && vvid.readyState > 0 && !vvid.ended) {
+    if (a.kind === "image") { vimg.src = v.url; SG.el = "img"; }
+    else {
+      SG.el = "vid";
+      vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; vvid.play().catch(() => {}); }); };
+      vvid.muted = false; vvid.src = v.url;
+    }
+  }
+  if (!a || !SG.el) return;
+  const op = sgOpacity(a, pos);
+  if (SG.el === "img") { vimg.style.opacity = op; return; }
+  vvid.style.opacity = op; try { vvid.volume = op; } catch (e) {}
+  if (!switched && vvid.readyState > 0 && !vvid.ended) {
     const want = pos - a.start + (a.trim || 0);
     if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.4 && want < (vvid.duration || 0)) vvid.currentTime = want; }
     else { if (!vvid.paused) vvid.pause(); if (Math.abs(vvid.currentTime - want) > 0.05 && want < (vvid.duration || 0)) vvid.currentTime = want; }
@@ -1519,7 +1593,7 @@ $("vstageFs").onclick = () => sgFull();
 $("vstageX").onclick = () => vstage.close();
 document.addEventListener("fullscreenchange", () => { $("vstageFs").hidden = !!document.fullscreenElement; });
 vstage.addEventListener("close", () => {
-  SG.armed = false; vvid.pause(); vvid.style.opacity = 0; SG.cur = undefined; clearInterval(SG.timer); SG.timer = null;
+  SG.armed = false; vvid.pause(); vvid.style.opacity = 0; vimg.style.opacity = 0; SG.cur = undefined; clearInterval(SG.timer); SG.timer = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (SG.local && T.playing) stPause();
 });
@@ -1530,7 +1604,7 @@ const SYNC = { todo: [], cur: null, total: 0, done: 0 };
 const syncSay = t => { const el = $("syncStatus"); if (el) el.textContent = t; };
 // -- lado tablet --
 function trackMeta(t) { return { id: t.id, name: t.name, duration: t.duration, peaks: t.peaks, bpm: t.bpm, added: t.added, type: t.blob.type, size: t.blob.size }; }
-function videoMeta(v) { return { id: v.id, name: v.name, duration: v.duration, added: v.added, type: v.blob.type, size: v.blob.size }; }
+function videoMeta(v) { return { id: v.id, name: v.name, duration: v.duration, added: v.added, mtype: v.mtype || "video", type: v.blob.type, size: v.blob.size }; }
 function syncHostMessage(m) {
   if (m.t === "syncreq") {
     const have = m.have || {}, ht = new Set(have.tracks || []), hv = new Set(have.videos || []);
@@ -1591,11 +1665,11 @@ const STUB_KEY = "lucesLedVideoStubs";
 const readStubs = () => { try { const a = JSON.parse(lsGet(STUB_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 function addVideoStubs(list) {
   if (!Array.isArray(list)) return; const st = readStubs(); let n = 0;
-  list.forEach(v => { if (v && typeof v.id === "string" && !userVideos.some(x => x.id === v.id)) { const r = { id:v.id, name:String(v.name || "video"), duration:+v.duration || 0, added:+v.added || Date.now() }; st.push(r); userVideos.push({ ...r, remote:true }); n++; } });
+  list.forEach(v => { if (v && typeof v.id === "string" && !userVideos.some(x => x.id === v.id)) { const r = { id:v.id, name:String(v.name || "video"), duration:+v.duration || 0, added:+v.added || Date.now(), mtype: v.mtype === "image" ? "image" : "video" }; st.push(r); userVideos.push({ ...r, remote:true }); n++; } });
   if (n) { lsSet(STUB_KEY, JSON.stringify(st)); renderPalette(); renderStudio(); }
 }
 function removeStub(id) { lsSet(STUB_KEY, JSON.stringify(readStubs().filter(v => v.id !== id))); }
-function sendVideoMeta() { sendRemote({ t:"vidmeta", videos: userVideos.filter(v => v.blob).map(v => ({ id:v.id, name:v.name, duration:v.duration, added:v.added })) }); }
+function sendVideoMeta() { sendRemote({ t:"vidmeta", videos: userVideos.filter(v => v.blob).map(v => ({ id:v.id, name:v.name, duration:v.duration, added:v.added, mtype:v.mtype || "video" })) }); }
 // -- lado computadora --
 function syncRequest() {
   if (!(remoteConn && remoteConn.open)) { syncSay("Primero conéctate a la tablet."); return; }
@@ -1697,7 +1771,7 @@ async function storeReceived(cur, blob) {
       rebuildMusicSel(); renderProjects();
     } else {
       const i = userVideos.findIndex(v => v.id === mt.id);
-      if (i < 0 || !userVideos[i].blob) { const v = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, added: mt.added }; if (i >= 0) userVideos[i] = v; else userVideos.push(v); await persistVideo(v); }
+      if (i < 0 || !userVideos[i].blob) { const v = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, added: mt.added, mtype: mt.mtype || "video" }; if (i >= 0) userVideos[i] = v; else userVideos.push(v); await persistVideo(v); }
       renderPalette(); renderStudio();
     }
   } catch (e) { syncSay("No pude guardar «" + mt.name + "» en esta computadora."); }
@@ -1719,6 +1793,7 @@ studio.addEventListener("close", () => { stStop(); autosave(true); EDIT.at = nul
 studio.addEventListener("keydown", e => {
   const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
   if (e.code === "Space" && !typing && e.target.tagName !== "BUTTON") { e.preventDefault(); stPlay(); }
+  if ((e.key === "s" || e.key === "S") && !typing && selId !== null) { e.preventDefault(); const c = selClip(); if (c) splitClip(c); }
   if ((e.key === "Delete" || e.key === "Backspace") && !typing && selId !== null) { e.preventDefault(); $("selDel").onclick(); }
 });
 
