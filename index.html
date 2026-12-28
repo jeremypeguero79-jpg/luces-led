@@ -208,6 +208,7 @@
   .clip .lh { position:absolute; left:0; top:0; bottom:0; width:16px; cursor:ew-resize; background:linear-gradient(270deg,transparent,#000a); }
   .clip .lh::after { content:""; position:absolute; left:5px; top:30%; bottom:30%; width:2px; border-radius:2px; background:#fff9; }
   .selvid { flex:1 1 100%; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .selvid[hidden] { display:none; }
   .selvid video { width:240px; max-width:100%; max-height:140px; border-radius:10px; background:#000; }
   .selvid .hint { flex:1 1 200px; color:var(--mut); font-size:12px; }
   .clip .rh::after { content:""; position:absolute; right:5px; top:30%; bottom:30%; width:2px; border-radius:2px; background:#fff9; }
@@ -843,6 +844,7 @@ function openPeer(code) {
   peer = new Peer(PEER_PREFIX + code);
   peer.on("open", () => { lsSet("lucesCode", code); $("hostCode").textContent = code; $("hostStatus").textContent = "Listo. Esperando a la computadora…"; });
   peer.on("connection", c => {
+    if (c.metadata && c.metadata.files) { fileHostAccept(c); return; }   // canal rapido solo para archivos
     if (hostConn && hostConn.open) hostConn.close();
     hostConn = c;
     c.on("open", () => { $("hostStatus").textContent = "Computadora conectada ✓"; pushStatus(); syncOnHostOpen(); });
@@ -871,6 +873,7 @@ function onRemoteMessage(m) {
     case "preset": startPreset(String(m.id)); break;
     case "stop": stopAll(); break;
     case "syncreq": case "want": syncHostMessage(m); break;
+    case "vidmeta": addVideoStubs(m.videos); break;
     case "effect":
       if (Array.isArray(m.steps) && m.steps.length && m.steps.length <= 50) {
         const clean = m.steps.map(s => ({
@@ -908,9 +911,10 @@ $("btnRemoteConnect").onclick = () => {
     remoteConn = c;
     timer = setTimeout(() => { if (!c.open) st.textContent = "No se pudo conectar. Revisa que la tablet tenga la página abierta en modo Android con ese código."; }, 15000);
     let gotStatus = false;
-    c.on("open", () => { clearTimeout(timer); lsSet("lucesRemoteCode", code); if (!gotStatus) { st.textContent = "Conectado a la tablet ✓"; setConn("warn", "Tablet conectada"); } syncRequest(); });
+    c.on("open", () => { clearTimeout(timer); lsSet("lucesRemoteCode", code); if (!gotStatus) { st.textContent = "Conectado a la tablet ✓"; setConn("warn", "Tablet conectada"); } openFileChannel(code); sendVideoMeta(); syncRequest(); });
     c.on("data", m => {
       if (m && m.t === "tl") { stageCtl(m); return; }
+      if (m && m.t === "newfiles") { if (!SYNC.cur) syncRequest(); return; }
       if (m && m.t === "manifest") { syncOnManifest(m); return; }
       if (m && m.t === "file") { syncOnFile(m); return; }
       if (m && m.t === "status") {
@@ -991,14 +995,15 @@ function renderVideoList() {
   videoItems().forEach(it => {
     const b = document.createElement("button"); b.type = "button"; b.className = "vchip" + (armedItem && armedItem.key === it.key ? " on" : "");
     b.innerHTML = "<b></b><small></small><u class='x' title='Quitar este video'>×</u>";
-    b.querySelector("b").textContent = it.name; b.querySelector("small").textContent = it.dur ? fmt(it.dur) : "";
+    const vv = userVideos.find(v => v.id === it.ref) || {};
+    b.querySelector("b").textContent = it.name; b.querySelector("small").textContent = (it.dur ? fmt(it.dur) : "") + (vv.remote ? " · en la compu" : ""); if (vv.remote) b.title = "Este video está en la computadora; la tablet solo guarda su nombre.";
     b.onclick = () => {
       armedItem = (armedItem && armedItem.key === it.key) ? null : it; renderPalette();
       vNote(armedItem ? "«" + it.name.replace("🎬 ", "") + "» listo: toca la pista de videos donde quieras ponerlo (o usa «En el cursor»)." : "Video soltado.");
     };
     b.querySelector(".x").onclick = async ev => {
       ev.stopPropagation(); if (!confirm("¿Quitar el video \"" + it.name.replace("🎬 ", "") + "\" de tu lista?")) return;
-      const i = userVideos.findIndex(v => v.id === it.ref); if (i >= 0) { try { URL.revokeObjectURL(userVideos[i].url); } catch (e) {} userVideos.splice(i, 1); }
+      const i = userVideos.findIndex(v => v.id === it.ref); if (i >= 0) { try { if (userVideos[i].url) URL.revokeObjectURL(userVideos[i].url); } catch (e) {} if (userVideos[i].remote) removeStub(it.ref); userVideos.splice(i, 1); }
       try { await MDB.del(it.ref, "videos"); } catch (e) {}
       if (armedItem && armedItem.key === it.key) armedItem = null; renderPalette(); renderStudio(); vNote("Video quitado.");
     };
@@ -1144,10 +1149,11 @@ function renderSel() {
   const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
   $("selName").textContent = c.name; syncSelInputs();
   $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
-  const isV = c.kind === "video"; $("selVid").hidden = !isV; $("selTrimWrap").hidden = !isV;
-  const pv = $("selPrev");
+  const isV = c.kind === "video"; $("selTrimWrap").hidden = !isV;
+  const pv = $("selPrev"), vHere = isV && userVideos.find(x => x.id === c.ref && x.url);
+  $("selVid").hidden = !vHere;
   if (isV) {
-    const v = userVideos.find(x => x.id === c.ref);
+    const v = vHere;
     if (v && pv.dataset.ref !== c.ref) { pv.dataset.ref = c.ref; pv.src = v.url; pv.onloadedmetadata = () => { try { pv.currentTime = c.trim || 0; } catch (e) {} }; }
     if (!v) { pv.removeAttribute("src"); delete pv.dataset.ref; }
   } else if (pv.dataset.ref) { pv.pause(); pv.removeAttribute("src"); delete pv.dataset.ref; }
@@ -1261,7 +1267,7 @@ $("musicFile").onchange = async e => {
   persistTrack(t).then(() => { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }).catch(() => stSet("Ojo: no se pudo guardar en este dispositivo (se perderá al cerrar la app)."));
   try {
     const info = await analyzeFile(f);                           // onda y duracion exacta, en segundo plano
-    t.duration = info.duration || t.duration; t.peaks = info.peaks; await persistTrack(t).catch(() => {});
+    t.duration = info.duration || t.duration; t.peaks = info.peaks; await persistTrack(t).catch(() => {}); notifyNewFiles();
     if (proj.musicId === t.id) renderStudio();
     stSet("Música guardada en tu lista. Si sabes su BPM escríbelo para que los efectos se peguen al ritmo.");
   } catch (err) { stSet("La música suena, pero no pude dibujar su onda (los efectos funcionan igual)."); }
@@ -1283,6 +1289,7 @@ async function loadUserTracks() {
     const vs = await MDB.all("videos");
     vs.sort((a, b) => (a.added || 0) - (b.added || 0)).forEach(r => userVideos.push({ ...r, url: URL.createObjectURL(r.blob) }));
   } catch (e) {}
+  readStubs().forEach(st => { if (!userVideos.some(v => v.id === st.id)) userVideos.push({ ...st, remote:true }); });
   rebuildMusicSel(); renderProjects(); renderPalette(); renderStudio();
 }
 
@@ -1457,7 +1464,7 @@ $("videoFile").onchange = async e => {
     try { v.duration = await quickDuration(v.url, "video"); }
     catch (err) { URL.revokeObjectURL(v.url); vNote("No pude abrir «" + f.name + "»: este navegador no lee ese formato de video. Prueba con un MP4 (H.264) o WebM."); continue; }
     userVideos.push(v); renderPalette();                       // aparece de inmediato en la lista de videos
-    try { await persistVideo(v); vNote("✓ «" + v.name + "» agregado a tus videos" + (v.duration ? "" : " (no pude saber cuánto dura; le puse 10 s, puedes estirarlo)") + ". Tócalo y luego toca la pista de videos."); }
+    try { await persistVideo(v); if (mode === "remote") sendVideoMeta(); else notifyNewFiles(); vNote("✓ «" + v.name + "» agregado a tus videos" + (v.duration ? "" : " (no pude saber cuánto dura; le puse 10 s, puedes estirarlo)") + ". Tócalo y luego toca la pista de videos."); }
     catch (err) { vNote("«" + v.name + "» se agregó pero no se pudo guardar en este dispositivo (se perderá al cerrar la app)."); }
   }
 };
@@ -1528,7 +1535,7 @@ function syncHostMessage(m) {
   if (m.t === "syncreq") {
     const have = m.have || {}, ht = new Set(have.tracks || []), hv = new Set(have.videos || []);
     hostConn.send({ t:"manifest", effects: readSaved(), projects: readProjects(),
-      tracks: userTracks.filter(t => !ht.has(t.id)).map(trackMeta), videos: userVideos.filter(v => !hv.has(v.id)).map(videoMeta) });
+      tracks: userTracks.filter(t => t.blob && !ht.has(t.id)).map(trackMeta), videos: userVideos.filter(v => v.blob && !hv.has(v.id)).map(videoMeta) });
   } else if (m.t === "want") sendFile(m.kind, m.id);
 }
 function syncOnHostOpen() {
@@ -1536,7 +1543,7 @@ function syncOnHostOpen() {
 }
 async function sendFile(kind, id) {
   const c = hostConn; if (!c || !c.open) return;
-  const rec = kind === "track" ? userTracks.find(t => t.id === id) : userVideos.find(v => v.id === id); if (!rec) { c.send({ t:"file", kind, id, missing:true }); return; }
+  const rec = (kind === "track" ? userTracks : userVideos).find(t => t.id === id && t.blob); if (!rec) { c.send({ t:"file", kind, id, missing:true }); return; }
   const CH = 48 * 1024, n = Math.max(1, Math.ceil(rec.blob.size / CH)), name = rec.name;
   for (let i = 0; i < n; i++) {
     if (!c.open) return;
@@ -1548,10 +1555,52 @@ async function sendFile(kind, id) {
   }
   $("hostStatus").textContent = "Computadora conectada ✓";
 }
+// Canal rapido (datos crudos, sin empaquetar) solo para archivos grandes
+let fileHost = null, fileTok = 0;
+const nap = ms => new Promise(r => setTimeout(r, ms));
+function fileHostAccept(c) {
+  if (fileHost && fileHost !== c) { try { fileHost.close(); } catch (e) {} }
+  fileHost = c; fileTok++;
+  c.on("data", m => { if (typeof m !== "string") return; try { const o = JSON.parse(m); if (o.want) streamFile(c, o.want); } catch (e) {} });
+  c.on("close", () => { if (fileHost === c) { fileHost = null; fileTok++; } });
+}
+async function streamFile(c, w) {
+  const tok = ++fileTok;                                  // un pedido nuevo cancela el anterior (no se mezclan)
+  const rec = (w.kind === "track" ? userTracks : userVideos).find(x => x.id === w.id && x.blob);
+  if (!rec) { c.send(JSON.stringify({ end: { id: w.id, missing: true } })); return; }
+  const size = rec.blob.size, from = Math.max(0, Math.min(+w.from || 0, size)), CH = 64 * 1024, dc = c.dataChannel;
+  c.send(JSON.stringify({ h: { kind: w.kind, id: w.id, size, from, meta: w.kind === "track" ? trackMeta(rec) : videoMeta(rec) } }));
+  let off = from, lastUi = 0;
+  while (off < size) {
+    if (tok !== fileTok || !c.open) return;
+    const end = Math.min(size, off + CH * 16), buf = await rec.blob.slice(off, end).arrayBuffer();
+    for (let q = 0; q < buf.byteLength; q += CH) {
+      if (tok !== fileTok || !c.open) return;
+      c.send(new Uint8Array(buf, q, Math.min(CH, buf.byteLength - q)));
+      while (dc && dc.bufferedAmount > 4e6) { if (tok !== fileTok || !c.open) return; await nap(8); }
+    }
+    off = end;
+    if (Date.now() - lastUi > 500) { lastUi = Date.now(); $("hostStatus").textContent = "Pasando «" + rec.name + "» a la computadora… " + Math.round(off / size * 100) + "%"; }
+  }
+  if (tok === fileTok) { c.send(JSON.stringify({ end: { id: w.id } })); $("hostStatus").textContent = "Computadora conectada ✓"; }
+}
+// Avisar a la compu que hay archivos nuevos (para que los traiga sola)
+function notifyNewFiles() { if (hostConn && hostConn.open) { try { hostConn.send({ t:"newfiles" }); } catch (e) {} } }
+// Videos que se subieron desde la compu: la tablet solo guarda el nombre y la duracion (no hace falta pasar el archivo)
+const STUB_KEY = "lucesLedVideoStubs";
+const readStubs = () => { try { const a = JSON.parse(lsGet(STUB_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+function addVideoStubs(list) {
+  if (!Array.isArray(list)) return; const st = readStubs(); let n = 0;
+  list.forEach(v => { if (v && typeof v.id === "string" && !userVideos.some(x => x.id === v.id)) { const r = { id:v.id, name:String(v.name || "video"), duration:+v.duration || 0, added:+v.added || Date.now() }; st.push(r); userVideos.push({ ...r, remote:true }); n++; } });
+  if (n) { lsSet(STUB_KEY, JSON.stringify(st)); renderPalette(); renderStudio(); }
+}
+function removeStub(id) { lsSet(STUB_KEY, JSON.stringify(readStubs().filter(v => v.id !== id))); }
+function sendVideoMeta() { sendRemote({ t:"vidmeta", videos: userVideos.filter(v => v.blob).map(v => ({ id:v.id, name:v.name, duration:v.duration, added:v.added })) }); }
 // -- lado computadora --
 function syncRequest() {
   if (!(remoteConn && remoteConn.open)) { syncSay("Primero conéctate a la tablet."); return; }
-  SYNC.todo = []; SYNC.cur = null; syncSay("Preguntando a la tablet qué tiene nuevo…");
+  if (SYNC.cur) return;                                  // ya hay una descarga en curso
+  SYNC.todo = []; syncSay("Preguntando a la tablet qué tiene nuevo…");
   sendRemote({ t:"syncreq", have:{ tracks: userTracks.map(t => t.id), videos: userVideos.map(v => v.id) } });
 }
 $("btnSyncNow").onclick = syncRequest;
@@ -1573,29 +1622,93 @@ function syncOnManifest(m) {
   if (!SYNC.total) { syncSay("Todo al día ✓" + (ne || np ? " · efectos nuevos: " + ne + " · secuencias nuevas: " + np : "")); return; }
   syncNext();
 }
+let fileConn = null, syncWatch = null;
+function openFileChannel(code) {
+  try { if (fileConn) fileConn.close(); } catch (e) {}
+  fileConn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: "raw", label: "files", metadata: { files: true } });
+  const fc = fileConn; fc.on("data", onFileData); fc.on("close", () => { if (fileConn === fc) fileConn = null; });
+  if (!syncWatch) syncWatch = setInterval(syncWatchdog, 2000);
+}
 function syncNext() {
   const nx = SYNC.todo.shift();
   if (!nx) { SYNC.cur = null; syncSay("Listo ✓ Ya tienes aquí todo lo de la tablet."); return; }
-  SYNC.cur = { kind:nx.kind, id:nx.meta.id, meta:nx.meta, parts:[], n:0 };
-  syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + nx.meta.name + "»…");
-  sendRemote({ t:"want", kind:nx.kind, id:nx.meta.id });
+  SYNC.cur = { kind:nx.kind, id:nx.meta.id, meta:nx.meta, parts:[], n:0, got:0, size:nx.meta.size || 0, hdr:false, skip:0, tries:0, waited:0, t0:performance.now(), lastRx:performance.now(), fast:false, base:0 };
+  requestFile(0);
 }
-async function syncOnFile(m) {
-  const cur = SYNC.cur; if (!cur || cur.id !== m.id) return;
-  if (m.missing) { SYNC.done++; syncNext(); return; }
-  cur.parts.push(m.data); cur.n = m.n;
-  if (m.seq < m.n - 1) { if (m.seq % 20 === 0) syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + cur.meta.name + "» " + Math.round((m.seq + 1) / m.n * 100) + "%"); return; }
-  const blob = new Blob(cur.parts, { type: cur.meta.type || "" }), mt = cur.meta;
+function requestFile(from) {
+  const cur = SYNC.cur; if (!cur) return;
+  cur.lastRx = performance.now();
+  if (fileConn && fileConn.open) {
+    cur.fast = true; cur.awaitHdr = true; cur.base = Math.min(cur.base, from);
+    fileConn.send(JSON.stringify({ want:{ kind:cur.kind, id:cur.id, from } }));
+    syncProgress(); return;
+  }
+  if (fileConn && cur.waited < 8000) { cur.waited += 300; setTimeout(() => { if (SYNC.cur === cur) requestFile(from); }, 300); return; }   // el canal rapido todavia se esta abriendo
+  cur.fast = false;                                       // plan B: canal normal
+  syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + cur.meta.name + "»…");
+  sendRemote({ t:"want", kind:cur.kind, id:cur.id });
+}
+function fmtMB(b) { return (b / 1e6).toFixed(b > 1e8 ? 0 : 1) + " MB"; }
+function syncProgress() {
+  const cur = SYNC.cur; if (!cur) return;
+  const secs = Math.max(0.5, (performance.now() - cur.t0) / 1000), speed = (cur.got - cur.base) / secs, left = cur.size && speed > 0 ? Math.round((cur.size - cur.got) / speed) : null;
+  syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + cur.meta.name + "» " + (cur.size ? Math.round(cur.got / cur.size * 100) + "% · " : "") + fmtMB(cur.got) + (cur.size ? " de " + fmtMB(cur.size) : "") + (speed > 0 ? " · " + (speed / 1e6).toFixed(1) + " MB/s" : "") + (left !== null && left > 3 ? " · faltan ~" + (left > 90 ? Math.round(left / 60) + " min" : left + " s") : ""));
+}
+function onFileData(m) {
+  const cur = SYNC.cur;
+  if (typeof m === "string") {
+    let o; try { o = JSON.parse(m); } catch (e) { return; }
+    if (!cur) return;
+    if (o.h && o.h.id === cur.id) {
+      cur.size = o.h.size; cur.hdr = true; cur.awaitHdr = false; cur.meta = { ...cur.meta, ...o.h.meta };
+      if (o.h.from === 0 && cur.got > 0 && cur.parts.length) { /* el emisor reinicio desde cero */ cur.parts = []; cur.got = 0; cur.base = 0; }
+      cur.skip = Math.max(0, cur.got - o.h.from);          // si ya teniamos esos bytes, saltarlos
+    } else if (o.end && o.end.id === cur.id && !cur.awaitHdr) {
+      if (o.end.missing) { SYNC.done++; syncNext(); }
+      else if (cur.got >= cur.size) finishFile();
+      else requestFile(cur.got);
+    }
+    return;
+  }
+  if (!cur || !cur.hdr) return;
+  let d = m instanceof ArrayBuffer ? new Uint8Array(m) : m;
+  if (cur.skip > 0) { if (d.byteLength <= cur.skip) { cur.skip -= d.byteLength; return; } d = d.subarray(cur.skip); cur.skip = 0; }
+  cur.parts.push(d); cur.got += d.byteLength; cur.lastRx = performance.now();
+  if (!cur.ui || performance.now() - cur.ui > 400) { cur.ui = performance.now(); syncProgress(); }
+  if (cur.got >= cur.size && cur.size) finishFile();
+}
+function syncWatchdog() {
+  const cur = SYNC.cur; if (!cur || !cur.fast) return;
+  if (performance.now() - cur.lastRx < 10000) return;
+  cur.tries++;
+  if (cur.tries > 4) { syncSay("La conexión con la tablet está muy lenta y no avanza con «" + cur.meta.name + "». Tip: sube el video directo desde esta computadora (Secuencias FX → Subir video): así no hace falta pasarlo."); return; }
+  syncSay("Se atoró… reintentando desde " + fmtMB(cur.got) + " (intento " + cur.tries + ")");
+  requestFile(cur.got);
+}
+function finishFile() {
+  const cur = SYNC.cur; if (!cur || cur.done) return; cur.done = true;
+  storeReceived(cur, new Blob(cur.parts, { type: cur.meta.type || "" }));
+}
+async function storeReceived(cur, blob) {
+  const mt = cur.meta;
   try {
     if (cur.kind === "track") {
       if (!userTracks.some(t => t.id === mt.id)) { const t = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, peaks: mt.peaks || [], bpm: mt.bpm, added: mt.added, sections: null, genre: "Mi música" }; userTracks.push(t); await persistTrack(t); }
       rebuildMusicSel(); renderProjects();
     } else {
-      if (!userVideos.some(v => v.id === mt.id)) { const v = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, added: mt.added }; userVideos.push(v); await persistVideo(v); }
+      const i = userVideos.findIndex(v => v.id === mt.id);
+      if (i < 0 || !userVideos[i].blob) { const v = { id: mt.id, name: mt.name, blob, url: URL.createObjectURL(blob), duration: mt.duration, added: mt.added }; if (i >= 0) userVideos[i] = v; else userVideos.push(v); await persistVideo(v); }
       renderPalette(); renderStudio();
     }
   } catch (e) { syncSay("No pude guardar «" + mt.name + "» en esta computadora."); }
   SYNC.done++; syncNext();
+}
+async function syncOnFile(m) {
+  const cur = SYNC.cur; if (!cur || cur.id !== m.id || cur.fast) return;
+  if (m.missing) { SYNC.done++; syncNext(); return; }
+  cur.parts.push(m.data); cur.n = m.n;
+  if (m.seq < m.n - 1) { if (m.seq % 20 === 0) syncSay("Trayendo " + (SYNC.done + 1) + " de " + SYNC.total + ": «" + cur.meta.name + "» " + Math.round((m.seq + 1) / m.n * 100) + "%"); return; }
+  storeReceived(cur, new Blob(cur.parts, { type: cur.meta.type || "" }));
 }
 
 // --- abrir / cerrar el estudio ---
