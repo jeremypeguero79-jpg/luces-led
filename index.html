@@ -1305,8 +1305,8 @@ function setMusic(id) {
   const tr = id ? allTracks().find(t => t.id === id) : null;
   if (id && !tr) { stSet("No encontré esa canción."); return; }
   if (!id) { proj.musicId = null; $("musicSel").value = ""; renderStudio(); return; }
-  stStop(); proj.musicId = id; pushUndo();
-  const c = makeClip({kind:"audio",ref:tr.id,name:tr.name,g:"linear-gradient(135deg,#493078,#29204f)",dur:tr.duration||10}, getT(), tr.duration||10);
+  const at = getT(); stStop(); proj.musicId = id; pushUndo();
+  const c = makeClip({kind:"audio",ref:tr.id,name:tr.name,g:"linear-gradient(135deg,#493078,#29204f)",dur:tr.duration||10}, at, tr.duration||10);
   proj.clips.push(c); selId=c.id; $("musicSel").value=id; renderStudio();
   stSet("«"+tr.name+"» añadida a la pista de música. Puedes moverla, cortarla y añadir más canciones.");
 }
@@ -1406,8 +1406,7 @@ function updatePlayhead() {
 function uiLoop() { updatePlayhead(); if (T.playing) T.raf = requestAnimationFrame(uiLoop); }
 function seekTo(t) {
   t = Math.max(0, Math.min(t, timelineEnd() || studioLen()));
-  if (T.playing) T.t0 = performance.now() - (t - T.t) * 1000;
-  T.t = t; syncAudio(t,T.playing);
+  T.t = t; if (T.playing) T.t0 = performance.now(); syncAudio(t,T.playing);
   if (T.vsent) vidSend({ s:"seek", pos:t, playing:T.playing });
   T.active = undefined; updatePlayhead();
 }
