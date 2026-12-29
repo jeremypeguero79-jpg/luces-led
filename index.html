@@ -1084,7 +1084,6 @@ function renderClips() {
       if (c.fadeIn > 0) { const f = document.createElement("b"); f.className = "fd fi"; f.style.width = Math.min(c.fadeIn, c.dur) * pps + "px"; el.appendChild(f); }
       if (c.fadeOut > 0) { const f = document.createElement("b"); f.className = "fd fo"; f.style.width = Math.min(c.fadeOut, c.dur) * pps + "px"; el.appendChild(f); }
     }
-    if (c.kind !== "seq" && c.dur * pps >= 64) { const cb = document.createElement("button"); cb.type = "button"; cb.className = "cutbtn"; cb.textContent = c.dur * pps >= 150 ? "✂ Cortar" : "✂"; cb.title = "Cortar (dividir en dos)"; cb.onpointerdown = ev => ev.stopPropagation(); cb.onclick = ev => { ev.stopPropagation(); selId = c.id; splitClip(c); }; el.appendChild(cb); }
     bindClip(el, c); (isV ? vb : box).appendChild(el);
   });
 }
@@ -1107,7 +1106,6 @@ function renderMusicTrack() {
       const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"); svg.setAttribute("viewBox",`0 0 ${n} 100`); svg.setAttribute("preserveAspectRatio","none");
       const poly=document.createElementNS("http://www.w3.org/2000/svg","polygon"); poly.setAttribute("points",pts); poly.setAttribute("fill","#c4b5fd"); poly.setAttribute("fill-opacity",".58"); svg.appendChild(poly); el.appendChild(svg);
     }
-    if (c.dur * pps >= 64) { const cb=document.createElement("button"); cb.type="button"; cb.className="cutbtn"; cb.textContent=c.dur*pps>=150?"✂ Cortar":"✂"; cb.title="Cortar canción"; cb.onpointerdown=ev=>ev.stopPropagation(); cb.onclick=ev=>{ev.stopPropagation();selId=c.id;splitClip(c);}; el.appendChild(cb); }
     bindClip(el,c); box.appendChild(el);
   });
 }
