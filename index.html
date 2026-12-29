@@ -1542,83 +1542,137 @@ function playProj(p) {
 }
 
 // ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
-// Audio de videos en la tablet: la computadora conserva siempre la imagen.
-const tabletVideoAudio = new Audio();
-tabletVideoAudio.preload = "auto";
-let tabletAudioEnabled = false, tabletAudioState = { playing:false, pos:0, clips:[] }, tabletAudioRef = null;
+// AUDIO NUEVO: el archivo original vive en la tablet; la PC solo manda el reloj de la pista.
+const tabletAudioPlayers = new Map();
+let tabletAudioEnabled = false;
+let tabletAudioState = { playing:false, pos:0, clips:[] };
+
+function tabletGetAudio(ref) {
+  let player = tabletAudioPlayers.get(ref);
+  if (player) return player;
+  const video = userVideos.find(v => v.id === ref && v.url && !v.remote && v.mtype !== "image");
+  if (!video) return null;
+  player = new Audio();
+  player.preload = "auto";
+  player.src = video.url;
+  player.playsInline = true;
+  player.onloadedmetadata = () => tabletAudioTick();
+  player.onerror = () => {
+    const status = $("tabletAudioStatus");
+    if (status) status.textContent = "No se pudo leer el audio de «" + video.name + "» en esta tablet.";
+  };
+  tabletAudioPlayers.set(ref, player);
+  return player;
+}
+
 function tabletAudioCtl(m) {
-  const status = $("tabletAudioStatus");
+  if (!m || typeof m !== "object") return;
   if (m.s === "stop") {
     tabletAudioState = { playing:false, pos:0, clips:[] };
-    tabletVideoAudio.pause(); tabletVideoAudio.removeAttribute("src"); tabletVideoAudio.load(); tabletAudioRef = null;
-    if (status) status.textContent = "Reproducción detenida.";
+    for (const player of tabletAudioPlayers.values()) {
+      player.pause();
+      try { player.currentTime = 0; } catch (e) {}
+    }
+    const status = $("tabletAudioStatus");
+    if (status) status.textContent = "Audio detenido.";
     return;
   }
-  if (m.s === "play") tabletAudioState = { playing:true, pos:+m.pos || 0, clips:Array.isArray(m.clips) ? m.clips : [] };
-  else if (m.s === "pause") { tabletAudioState.playing = false; tabletAudioState.pos = +m.pos || 0; }
-  else if (m.s === "seek") { tabletAudioState.playing = !!m.playing; tabletAudioState.pos = +m.pos || 0; }
-  else if (m.s === "pos") tabletAudioState.pos = +m.pos || 0;
+  if (m.s === "play") {
+    tabletAudioState = { playing:true, pos:+m.pos || 0, clips:Array.isArray(m.clips) ? m.clips : [] };
+  } else if (m.s === "pause") {
+    tabletAudioState.playing = false;
+    tabletAudioState.pos = +m.pos || 0;
+  } else if (m.s === "seek") {
+    tabletAudioState.playing = !!m.playing;
+    tabletAudioState.pos = +m.pos || 0;
+  } else if (m.s === "pos") {
+    tabletAudioState.pos = +m.pos || 0;
+  }
   tabletAudioTick();
 }
+
 function tabletAudioTick() {
   const st = tabletAudioState, pos = st.pos;
-  let a = null;
-  for (const c of st.clips) if (c.kind === "video" && c.audioOutput === "tablet" && pos >= c.start && pos < c.start + c.dur && (!a || c.start >= a.start)) a = c;
+  let clip = null;
+  for (const c of st.clips) {
+    if (c.kind === "video" && c.audioOutput === "tablet" && pos >= c.start && pos < c.start + c.dur && (!clip || c.start >= clip.start)) clip = c;
+  }
   const status = $("tabletAudioStatus");
-  if (!a || a.mute) {
-    if (!tabletVideoAudio.paused) tabletVideoAudio.pause();
-    if (status && st.playing) status.textContent = "Conectado: esperando el momento del video seleccionado para reproducir su audio.";
+  if (!clip || clip.mute) {
+    for (const player of tabletAudioPlayers.values()) if (!player.paused) player.pause();
+    if (status && st.playing) status.textContent = "Esperando el video configurado para sonar en la tablet…";
     return;
   }
-  const v = userVideos.find(x => x.id === a.ref && x.url && !x.remote);
-  if (!v) {
-    if (status) status.textContent = "Recibí el video, pero no encuentro su archivo original en esta tablet. El video debe estar guardado aquí.";
+  const player = tabletGetAudio(clip.ref);
+  if (!player) {
+    if (status) status.textContent = "No encuentro el archivo original de este video en la tablet. Vuelve a cargarlo desde la tablet.";
     return;
   }
-  if (tabletAudioRef !== a.ref) {
-    tabletAudioRef = a.ref;
-    tabletVideoAudio.pause();
-    tabletVideoAudio.src = v.url;
-    tabletVideoAudio.load();
-  }
-  const syncAndPlay = () => {
-    if (tabletAudioRef !== a.ref || !tabletVideoAudio.duration) return;
-    const want = Math.max(0, pos - a.start + (a.trim || 0));
-    if (Math.abs(tabletVideoAudio.currentTime - want) > 0.35 && want < tabletVideoAudio.duration) {
-      try { tabletVideoAudio.currentTime = want; } catch (e) {}
+  for (const [ref, other] of tabletAudioPlayers) if (ref !== clip.ref && !other.paused) other.pause();
+
+  const syncPlayer = () => {
+    if (tabletAudioPlayers.get(clip.ref) !== player || !Number.isFinite(player.duration) || !player.duration) return;
+    const wanted = Math.max(0, pos - clip.start + (clip.trim || 0));
+    if (wanted >= player.duration) {
+      player.pause();
+      if (status) status.textContent = "El audio de este video llegó al final.";
+      return;
+    }
+    if (Math.abs((player.currentTime || 0) - wanted) > 0.4) {
+      try { player.currentTime = wanted; } catch (e) {}
     }
     let volume = 1;
-    if (a.fadeIn > 0) volume = Math.min(volume, (pos - a.start) / a.fadeIn);
-    if (a.fadeOut > 0) volume = Math.min(volume, (a.start + a.dur - pos) / a.fadeOut);
-    tabletVideoAudio.volume = Math.max(0, Math.min(1, volume));
-    if (status) status.textContent = st.playing ? "Audio de video conectado ✓" : "Video listo. Pulsa reproducir en la computadora.";
-    if (st.playing && tabletAudioEnabled && tabletVideoAudio.paused) {
-      tabletVideoAudio.play().then(() => {
-        if (status) status.textContent = "🔊 Reproduciendo audio del video en esta tablet.";
+    if (clip.fadeIn > 0) volume = Math.min(volume, (pos - clip.start) / clip.fadeIn);
+    if (clip.fadeOut > 0) volume = Math.min(volume, (clip.start + clip.dur - pos) / clip.fadeOut);
+    player.volume = Math.max(0, Math.min(1, volume));
+    if (st.playing && tabletAudioEnabled) {
+      if (status) status.textContent = "Preparando el audio del video desde la tablet…";
+      if (player.paused) player.play().then(() => {
+        if (status) status.textContent = "🔊 Audio del video reproduciéndose en la tablet.";
       }).catch(() => {
-        if (status) status.textContent = "La tablet bloqueó la reproducción. Vuelve a tocar «Activar audio de videos en esta tablet».";
+        if (status) status.textContent = "El navegador bloqueó el audio. Pulsa «Preparar audio» otra vez en la tablet.";
       });
-    } else if (!st.playing && !tabletVideoAudio.paused) tabletVideoAudio.pause();
+    } else {
+      if (!player.paused) player.pause();
+      if (status) status.textContent = tabletAudioEnabled ? "Audio listo. Reproduce la pista desde la computadora." : "Pulsa «Preparar audio» en esta tablet.";
+    }
   };
-  if (tabletVideoAudio.readyState >= 1) syncAndPlay();
-  else {
-    if (status) status.textContent = "Video localizado en la tablet. Cargando audio…";
-    tabletVideoAudio.onloadedmetadata = syncAndPlay;
-  }
+  if (player.readyState >= 1) syncPlayer();
+  else if (status) status.textContent = "Cargando el archivo original de video desde la tablet…";
 }
+
 $("btnTabletAudio").onclick = async () => {
   const status = $("tabletAudioStatus");
-  const v = userVideos.find(x => x.url && x.mtype !== "image");
-  if (!v) { if (status) status.textContent = "Primero agrega un video desde esta tablet."; return; }
+  const videos = userVideos.filter(v => v.url && v.blob && v.mtype !== "image");
+  if (!videos.length) {
+    if (status) status.textContent = "No encuentro videos guardados en esta tablet. Cárgalos aquí primero.";
+    return;
+  }
+  if (status) status.textContent = "Preparando los audios guardados en esta tablet…";
   try {
-    tabletVideoAudio.muted = true; tabletVideoAudio.src = v.url;
-    await tabletVideoAudio.play(); tabletVideoAudio.pause(); tabletVideoAudio.currentTime = 0;
-    tabletVideoAudio.muted = false; tabletAudioEnabled = true;
-    if (status) status.textContent = "Audio habilitado ✓ Ya puedes elegir «La tablet» en cada video.";
+    // Iniciar cada elemento durante el toque del usuario para autorizar su reproducción posterior.
+    const attempts = videos.map(video => {
+      const player = tabletGetAudio(video.id);
+      if (!player) return Promise.resolve(false);
+      player.muted = true;
+      player.volume = 0;
+      const promise = player.play();
+      return Promise.resolve(promise).then(() => {
+        player.pause();
+        try { player.currentTime = 0; } catch (e) {}
+        player.muted = false;
+        player.volume = 1;
+        return true;
+      });
+    });
+    const results = await Promise.all(attempts);
+    if (!results.some(Boolean)) throw new Error("No se pudo preparar ningún video.");
+    tabletAudioEnabled = true;
+    if (status) status.textContent = "Audio preparado ✓ Los videos usarán sus archivos originales de esta tablet.";
     tabletAudioTick();
   } catch (e) {
     tabletAudioEnabled = false;
-    if (status) status.textContent = "No se pudo habilitar. Toca otra vez el botón y comprueba el volumen de la tablet.";
+    if (status) status.textContent = "No se pudo preparar el audio. Comprueba el volumen y vuelve a tocar el botón.";
   }
 };
 const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, audioOutput:c.audioOutput === "tablet" ? "tablet" : "computer", name:c.name }));
