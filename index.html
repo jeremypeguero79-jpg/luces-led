@@ -1395,7 +1395,7 @@ function syncAudio(t, playing) {
 function tick() {
   const t = getT(), end = timelineEnd(); syncAudio(t,true);
   if (t >= end - 0.02) { stStop(); stSet("Terminó la pista."); return; }
-  if (T.vsent && Date.now() - T.hb > 1000) { T.hb = Date.now(); vidSend({ s:"pos", pos:t }); }
+  if (T.vsent && Date.now() - T.hb > 200) { T.hb = Date.now(); vidSend({ s:"pos", pos:t }); }
   const tl = t + syncMs / 1000; let a = null;
   for (const c of proj.clips) if (c.kind !== "audio" && !isMedia(c) && c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
   const id = a ? a.id : null;
@@ -1405,7 +1405,7 @@ function updatePlayhead() {
   const t = getT(); $("playhead").style.left = t * pps + "px"; $("stTime").textContent = fmt(t) + " / " + fmt(timelineEnd());
   if (T.playing) { const sc = $("tlScroll"), x = t * pps; if (x > sc.scrollLeft + sc.clientWidth * 0.88 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.15); }
 }
-function uiLoop() { updatePlayhead(); if (T.playing) T.raf = requestAnimationFrame(uiLoop); }
+function uiLoop() { if (!T.playing) return; tick(); updatePlayhead(); T.raf = requestAnimationFrame(uiLoop); }
 function seekTo(t) {
   t = Math.max(0, Math.min(t, timelineEnd() || studioLen()));
   T.t = t; if (T.playing) T.t0 = performance.now(); syncAudio(t,T.playing);
@@ -1420,7 +1420,7 @@ async function stPlay() {
   if (mode === "remote" && !(remoteConn && remoteConn.open)) stSet("Ojo: no hay conexión con la tablet. Por ahora solo se oirá la música.");
   T.t0 = performance.now(); T.playing = true; syncAudio(T.t,true); T.active = undefined;
   if (vclips().length) { T.vsent = true; vidSend({ s:"play", pos:getT(), clips:vclips(), local:mode === "remote" }); }
-  T.timer = setInterval(tick, 25); T.raf = requestAnimationFrame(uiLoop);
+  clearInterval(T.timer); T.timer = null; tick(); T.raf = requestAnimationFrame(uiLoop);
   $("stPlay").textContent = "⏸ Pausa"; markProj();
 }
 function stPause() {
@@ -1576,7 +1576,7 @@ const sgHint = t => { $("vstageHint").textContent = t || ""; };
 function sgFull() { if (!document.fullscreenElement && vstage.requestFullscreen) vstage.requestFullscreen().catch(() => {}); }
 function sgOpen() {
   if (!vstage.open) vstage.showModal();
-  if (!SG.timer) SG.timer = setInterval(sgTick, 40);
+  if (!SG.timer) SG.timer = setInterval(sgTick, 20);
   $("vstageFs").hidden = !!document.fullscreenElement;
 }
 function sgHide() {
@@ -1615,7 +1615,7 @@ function sgTick() {
   vvid.style.opacity = op; try { vvid.muted = !!a.mute; vvid.volume = op; } catch (e) {}
   if (!switched && vvid.readyState > 0 && !vvid.ended) {
     const want = pos - a.start + (a.trim || 0);
-    if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.4 && want < (vvid.duration || 0)) vvid.currentTime = want; }
+    if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.12 && want < (vvid.duration || 0)) vvid.currentTime = want; }
     else { if (!vvid.paused) vvid.pause(); if (Math.abs(vvid.currentTime - want) > 0.05 && want < (vvid.duration || 0)) vvid.currentTime = want; }
   }
 }
@@ -1624,7 +1624,7 @@ function stageCtl(m) {
     case "play": SG.clips = m.clips || []; SG.clock = { playing:true, pos:+m.pos || 0, t0:performance.now() }; SG.local = !!m.local; SG.cur = undefined; sgOpen(); if (SG.local) sgFull(); break;
     case "pause": SG.clock = { playing:false, pos:+m.pos || 0, t0:0 }; break;
     case "seek": SG.clock = { playing:!!m.playing, pos:+m.pos || 0, t0:performance.now() }; break;
-    case "pos": if (SG.clock.playing && Math.abs(sgPos() - m.pos) > 0.15) SG.clock = { playing:true, pos:+m.pos || 0, t0:performance.now() }; break;
+    case "pos": if (SG.clock.playing && Math.abs(sgPos() - m.pos) > 0.08) SG.clock = { playing:true, pos:+m.pos || 0, t0:performance.now() }; break;
     case "stop": SG.clock = { playing:false, pos:0, t0:0 }; SG.clips = []; sgHide(); break;
   }
 }
