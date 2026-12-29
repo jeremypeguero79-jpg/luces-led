@@ -1401,7 +1401,7 @@ function tick() {
   const t = getT(), end = timelineEnd(); syncAudio(t,true);
   if (t >= end - 0.02) { stStop(); stSet("Terminó la pista."); return; }
   if (T.vsent && Date.now() - T.hb > 200) { T.hb = Date.now(); vidSend({ s:"pos", pos:t }); }
-  const tl = t + syncMs / 1000; let a = null;
+  const tl = t; let a = null;
   for (const c of proj.clips) if (c.kind !== "audio" && !isMedia(c) && c.start <= tl && tl < c.start + c.dur && (!a || c.start >= a.start)) a = c;
   const id = a ? a.id : null;
   if (id !== T.active) { T.active = id; runClip(a); }
