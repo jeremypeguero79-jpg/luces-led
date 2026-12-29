@@ -273,6 +273,8 @@
         <div class="note">En la computadora abre esta página, elige "Computadora" y escribe este código. Deja esta pantalla abierta.</div>
         <div class="remote-code" id="hostCode">······</div>
         <div id="hostStatus" class="note">Preparando…</div>
+        <button class="ghost" id="btnTabletAudio" type="button" style="margin-top:8px">🔊 Activar audio de videos en esta tablet</button>
+        <div class="note" id="tabletAudioStatus" style="margin-top:6px">Toca este botón una vez si quieres escuchar aquí el audio de los videos.</div>
       </div>
 
       <div class="card" id="remoteClient" hidden>
@@ -427,6 +429,7 @@
         <label class="fchk"><input type="checkbox" id="selFadeOut"> Fade al salir</label><input class="st-num" id="selFadeOutS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
       </div>
       <label class="fchk" id="selMuteWrap" hidden><input type="checkbox" id="selMute"> 🔇 Quitar el audio (solo se ve el video)</label>
+      <div id="selAudioOutputWrap" hidden><label for="selAudioOutput">Escuchar el audio en</label><select id="selAudioOutput" class="st-num"><option value="computer">🔊 La computadora</option><option value="tablet">📱 La tablet</option></select><div class="hint">La imagen del video siempre se verá en la computadora.</div></div>
       <div id="selTrimWrap" hidden><label for="selTrim">Empieza en el seg. (del video)</label><input class="st-num" id="selTrim" type="number" step="0.05" min="0"></div>
       <div id="selColorWrap" hidden><label for="selColor">Color</label><input type="color" id="selColor"></div>
       <div class="selvid" id="selVid" hidden>
@@ -893,6 +896,7 @@ function onRemoteMessage(m) {
     case "preset": startPreset(String(m.id)); break;
     case "stop": stopAll(); break;
     case "syncreq": case "want": syncHostMessage(m); break;
+    case "audioTl": tabletAudioCtl(m); break;
     case "vidmeta": addVideoStubs(m.videos); break;
     case "effect":
       if (Array.isArray(m.steps) && m.steps.length && m.steps.length <= 50) {
@@ -1210,7 +1214,7 @@ function renderSel() {
   const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
   $("selName").textContent = c.name; syncSelInputs();
   $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
-  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; if (isV) $("selMute").checked = !!c.mute; $("selCut").hidden = c.kind === "seq";
+  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selAudioOutputWrap").hidden = !isV; if (isV) $("selAudioOutput").value = c.audioOutput === "tablet" ? "tablet" : "computer"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; if (isV) $("selMute").checked = !!c.mute; $("selCut").hidden = c.kind === "seq";
   if (isM) { $("selFadeIn").checked = c.fadeIn > 0; $("selFadeInS").value = (c.fadeIn > 0 ? c.fadeIn : 0.5); $("selFadeOut").checked = c.fadeOut > 0; $("selFadeOutS").value = (c.fadeOut > 0 ? c.fadeOut : 0.5); }
   const pv = $("selPrev"), vHere = isV && userVideos.find(x => x.id === c.ref && x.url);
   $("selVid").hidden = !vHere;
@@ -1221,6 +1225,7 @@ function renderSel() {
   } else if (pv.dataset.ref) { pv.pause(); pv.removeAttribute("src"); delete pv.dataset.ref; }
 }
 $("selMute").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.mute = e.target.checked; renderStudio(); stSet(c.mute ? "Video sin audio: solo se verá." : "El video vuelve a sonar."); };
+$("selAudioOutput").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.audioOutput = e.target.value === "tablet" ? "tablet" : "computer"; renderStudio(); stSet(c.audioOutput === "tablet" ? "El audio de este video saldrá por la tablet. Activa el audio en la tablet si aún no lo hiciste." : "El audio de este video saldrá por la computadora."); };
 $("selCut").onclick = () => { const c = selClip(); if (c) splitClip(c); };
 function setFade(which) {
   const c = selClip(); if (!c || !isMedia(c)) return; pushUndo();
@@ -1537,10 +1542,56 @@ function playProj(p) {
 }
 
 // ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
-const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, name:c.name }));
+// Audio de videos en la tablet: la computadora conserva siempre la imagen.
+const tabletVideoAudio = new Audio();
+tabletVideoAudio.preload = "auto";
+let tabletAudioEnabled = false, tabletAudioState = { playing:false, pos:0, clips:[] }, tabletAudioRef = null;
+function tabletAudioCtl(m) {
+  if (m.s === "stop") { tabletAudioState = { playing:false, pos:0, clips:[] }; tabletVideoAudio.pause(); tabletVideoAudio.removeAttribute("src"); tabletAudioRef = null; return; }
+  if (m.s === "play") tabletAudioState = { playing:true, pos:+m.pos || 0, clips:m.clips || [] };
+  else if (m.s === "pause") { tabletAudioState.playing = false; tabletAudioState.pos = +m.pos || 0; }
+  else if (m.s === "seek") { tabletAudioState.playing = !!m.playing; tabletAudioState.pos = +m.pos || 0; }
+  else if (m.s === "pos") tabletAudioState.pos = +m.pos || 0;
+  tabletAudioTick();
+}
+function tabletAudioTick() {
+  const st = tabletAudioState, pos = st.pos;
+  let a = null;
+  for (const c of st.clips) if (c.kind === "video" && c.audioOutput === "tablet" && pos >= c.start && pos < c.start + c.dur && (!a || c.start >= a.start)) a = c;
+  if (!a || a.mute) { if (!tabletVideoAudio.paused) tabletVideoAudio.pause(); tabletAudioRef = null; return; }
+  const v = userVideos.find(x => x.id === a.ref && x.url);
+  if (!v) { const status = $("tabletAudioStatus"); if (status) status.textContent = "No encuentro este video en la tablet. Vuelve a subirlo desde aquí."; return; }
+  if (tabletAudioRef !== a.ref) { tabletAudioRef = a.ref; tabletVideoAudio.src = v.url; }
+  const want = Math.max(0, pos - a.start + (a.trim || 0));
+  if (tabletVideoAudio.readyState > 0 && Math.abs(tabletVideoAudio.currentTime - want) > 0.22 && want < (tabletVideoAudio.duration || 0)) { try { tabletVideoAudio.currentTime = want; } catch (e) {} }
+  let volume = 1;
+  if (a.fadeIn > 0) volume = Math.min(volume, (pos - a.start) / a.fadeIn);
+  if (a.fadeOut > 0) volume = Math.min(volume, (a.start + a.dur - pos) / a.fadeOut);
+  tabletVideoAudio.volume = Math.max(0, Math.min(1, volume));
+  if (st.playing && tabletAudioEnabled && tabletVideoAudio.paused) tabletVideoAudio.play().catch(() => { const status = $("tabletAudioStatus"); if (status) status.textContent = "Toca «Activar audio» en la tablet para permitir la reproducción."; });
+  else if (!st.playing && !tabletVideoAudio.paused) tabletVideoAudio.pause();
+}
+$("btnTabletAudio").onclick = async () => {
+  const status = $("tabletAudioStatus");
+  const v = userVideos.find(x => x.url && x.mtype !== "image");
+  if (!v) { if (status) status.textContent = "Primero agrega un video desde esta tablet."; return; }
+  try {
+    tabletVideoAudio.muted = true; tabletVideoAudio.src = v.url;
+    await tabletVideoAudio.play(); tabletVideoAudio.pause(); tabletVideoAudio.currentTime = 0;
+    tabletVideoAudio.muted = false; tabletAudioEnabled = true;
+    if (status) status.textContent = "Audio habilitado ✓ Ya puedes elegir «La tablet» en cada video.";
+    tabletAudioTick();
+  } catch (e) {
+    tabletAudioEnabled = false;
+    if (status) status.textContent = "No se pudo habilitar. Toca otra vez el botón y comprueba el volumen de la tablet.";
+  }
+};
+const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, audioOutput:c.audioOutput === "tablet" ? "tablet" : "computer", name:c.name }));
 function vidSend(m) {
-  if (mode === "remote") stageCtl(m);                                   // la computadora reproduce ella misma
-  else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }   // la tablet manda el tiempo a la computadora
+  if (mode === "remote") {
+    stageCtl(m);
+    if (remoteConn && remoteConn.open) { try { sendRemote({ t:"audioTl", ...m }); } catch (e) {} }
+  } else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }
 }
 $("videoFile").onchange = async e => {
   const files = Array.from(e.target.files); e.target.value = "";
@@ -1606,13 +1657,13 @@ function sgTick() {
     else {
       SG.el = "vid";
       vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; /* sin gesto: el navegador solo deja reproducir en silencio */ vvid.play().catch(() => {}); }); };
-      vvid.muted = !!a.mute; vvid.src = v.url;
+      vvid.muted = !!a.mute || a.audioOutput === "tablet"; vvid.src = v.url;
     }
   }
   if (!a || !SG.el) return;
   const op = sgOpacity(a, pos);
   if (SG.el === "img") { vimg.style.opacity = op; return; }
-  vvid.style.opacity = op; try { vvid.muted = !!a.mute; vvid.volume = op; } catch (e) {}
+  vvid.style.opacity = op; try { vvid.muted = !!a.mute || a.audioOutput === "tablet"; vvid.volume = op; } catch (e) {}
   if (!switched && vvid.readyState > 0 && !vvid.ended) {
     const want = pos - a.start + (a.trim || 0);
     if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.12 && want < (vvid.duration || 0)) vvid.currentTime = want; }
