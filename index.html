@@ -211,6 +211,7 @@
   .selvid[hidden], .selfade[hidden] { display:none; }
   .selfade { flex:1 1 100%; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
   .selfade .st-num { width:72px; } .fchk { display:inline-flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--txt); }
+  .mutemark { position:absolute; right:6px; top:3px; font-style:normal; font-size:13px; pointer-events:none; }
   .fchk input { width:auto; accent-color:#8b70ff; }
   .clip .fd { position:absolute; top:0; bottom:0; pointer-events:none; z-index:1; } .clip .fi { left:0; background:linear-gradient(90deg,#000d,transparent); } .clip .fo { right:0; background:linear-gradient(270deg,#000d,transparent); }
   .cutbtn { display:none; position:absolute; right:22px; bottom:5px; width:auto; padding:3px 9px; border-radius:8px; font-size:11px; background:#000b; border:1px solid #ffffff55; z-index:3; }
@@ -425,6 +426,7 @@
         <label class="fchk"><input type="checkbox" id="selFadeIn"> Fade al entrar</label><input class="st-num" id="selFadeInS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
         <label class="fchk"><input type="checkbox" id="selFadeOut"> Fade al salir</label><input class="st-num" id="selFadeOutS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
       </div>
+      <label class="fchk" id="selMuteWrap" hidden><input type="checkbox" id="selMute"> 🔇 Quitar el audio (solo se ve el video)</label>
       <div id="selTrimWrap" hidden><label for="selTrim">Empieza en el seg. (del video)</label><input class="st-num" id="selTrim" type="number" step="0.05" min="0"></div>
       <div id="selColorWrap" hidden><label for="selColor">Color</label><input type="color" id="selColor"></div>
       <div class="selvid" id="selVid" hidden>
@@ -1081,6 +1083,7 @@ function renderClips() {
     el.innerHTML = (isV ? "<i class='lh'></i>" : "") + "<span></span><i class='rh'></i>";
     el.querySelector("span").textContent = c.name + (c.kind === "video" && c.trim > 0.05 ? "  ✂ desde " + c.trim.toFixed(1) + "s" : "");
     if (isV) {                                           // rampas de fade y boton Cortar
+      if (c.kind === "video" && c.mute) { const m = document.createElement("i"); m.className = "mutemark"; m.textContent = "🔇"; el.appendChild(m); }
       if (c.fadeIn > 0) { const f = document.createElement("b"); f.className = "fd fi"; f.style.width = Math.min(c.fadeIn, c.dur) * pps + "px"; el.appendChild(f); }
       if (c.fadeOut > 0) { const f = document.createElement("b"); f.className = "fd fo"; f.style.width = Math.min(c.fadeOut, c.dur) * pps + "px"; el.appendChild(f); }
     }
@@ -1207,7 +1210,7 @@ function renderSel() {
   const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
   $("selName").textContent = c.name; syncSelInputs();
   $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
-  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selCut").hidden = c.kind === "seq";
+  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; if (isV) $("selMute").checked = !!c.mute; $("selCut").hidden = c.kind === "seq";
   if (isM) { $("selFadeIn").checked = c.fadeIn > 0; $("selFadeInS").value = (c.fadeIn > 0 ? c.fadeIn : 0.5); $("selFadeOut").checked = c.fadeOut > 0; $("selFadeOutS").value = (c.fadeOut > 0 ? c.fadeOut : 0.5); }
   const pv = $("selPrev"), vHere = isV && userVideos.find(x => x.id === c.ref && x.url);
   $("selVid").hidden = !vHere;
@@ -1217,6 +1220,7 @@ function renderSel() {
     if (!v) { pv.removeAttribute("src"); delete pv.dataset.ref; }
   } else if (pv.dataset.ref) { pv.pause(); pv.removeAttribute("src"); delete pv.dataset.ref; }
 }
+$("selMute").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.mute = e.target.checked; renderStudio(); stSet(c.mute ? "Video sin audio: solo se verá." : "El video vuelve a sonar."); };
 $("selCut").onclick = () => { const c = selClip(); if (c) splitClip(c); };
 function setFade(which) {
   const c = selClip(); if (!c || !isMedia(c)) return; pushUndo();
@@ -1533,7 +1537,7 @@ function playProj(p) {
 }
 
 // ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
-const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, name:c.name }));
+const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, name:c.name }));
 function vidSend(m) {
   if (mode === "remote") stageCtl(m);                                   // la computadora reproduce ella misma
   else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }   // la tablet manda el tiempo a la computadora
@@ -1601,14 +1605,14 @@ function sgTick() {
     if (a.kind === "image") { vimg.src = v.url; SG.el = "img"; }
     else {
       SG.el = "vid";
-      vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; vvid.play().catch(() => {}); }); };
-      vvid.muted = false; vvid.src = v.url;
+      vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; /* sin gesto: el navegador solo deja reproducir en silencio */ vvid.play().catch(() => {}); }); };
+      vvid.muted = !!a.mute; vvid.src = v.url;
     }
   }
   if (!a || !SG.el) return;
   const op = sgOpacity(a, pos);
   if (SG.el === "img") { vimg.style.opacity = op; return; }
-  vvid.style.opacity = op; try { vvid.volume = op; } catch (e) {}
+  vvid.style.opacity = op; try { vvid.muted = !!a.mute; vvid.volume = op; } catch (e) {}
   if (!switched && vvid.readyState > 0 && !vvid.ended) {
     const want = pos - a.start + (a.trim || 0);
     if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.4 && want < (vvid.duration || 0)) vvid.currentTime = want; }
