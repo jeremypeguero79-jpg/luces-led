@@ -1463,7 +1463,9 @@ function loadProject(p) {
   EDIT.at = null; clearTimeout(EDIT.timer); EDIT.keepMusic = null;
   proj.clips = p.clips.map(c => ({ ...c, id: clipSeq++, steps: c.steps ? c.steps.map(s => ({ ...s })) : undefined }));
   const found = p.musicId && allTracks().find(t => t.id === p.musicId);
-  proj.musicId = found ? p.musicId : null; $("musicSel").value = proj.musicId || ""; selId = null; renderStudio(); $("projName").value = p.name;
+  proj.musicId = found ? p.musicId : null;
+  if (found && !proj.clips.some(c => c.kind === "audio")) proj.clips.unshift(makeClip({kind:"audio",ref:found.id,name:found.name,g:"linear-gradient(135deg,#493078,#29204f)",dur:found.duration||10},0,found.duration||10));
+  $("musicSel").value = proj.musicId || ""; selId = null; renderStudio(); $("projName").value = p.name;
   if (p.musicId && !found) stSet("La música de esta pista (" + (p.musicName || "subida") + ") ya no está en tu lista. Elige otra.");
   return !!found || !p.musicId;
 }
@@ -1476,7 +1478,7 @@ function renderProjects() {
     const row = document.createElement("div"); row.className = "saved-effect-item";
     row.innerHTML = '<div><div class="saved-effect-name"></div><div class="saved-effect-meta"></div></div><div class="saved-effect-buttons"><button type="button" class="saved-load">Abrir</button><button type="button" class="saved-delete" aria-label="Eliminar">×</button></div>';
     row.querySelector(".saved-effect-name").textContent = p.name;
-    row.querySelector(".saved-effect-meta").textContent = p.clips.length + " efectos" + (p.musicId ? " · " + (((allTracks().find(t => t.id === p.musicId) || {}).name) || p.musicName || "música") : "");
+    row.querySelector(".saved-effect-meta").textContent = p.clips.length + " elementos · " + p.clips.filter(c => c.kind === "audio").length + " canciones" + (p.musicId ? " · " + (((allTracks().find(t => t.id === p.musicId) || {}).name) || p.musicName || "música") : "");
     row.querySelector(".saved-load").onclick = () => { stStop(); if (loadProject(p)) stSet("Pista abierta: " + p.name); };
     row.querySelector(".saved-delete").onclick = () => { const a = readProjects(); a.splice(i, 1); lsSet(PROJ_KEY, JSON.stringify(a)); renderProjects(); };
     list.appendChild(row);
