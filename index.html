@@ -200,7 +200,7 @@
   .tl-ruler { position:relative; height:30px; border-bottom:1px solid var(--line); cursor:pointer; touch-action:pan-y; background:#0e0e16; }
   .tick { position:absolute; top:0; bottom:0; width:1px; background:#ffffff26; pointer-events:none; }
   .tick span { position:absolute; top:7px; left:5px; font-size:11px; color:var(--mut); font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .track { position:relative; height:76px; margin:10px 0 0; background-color:#12121b; background-image:repeating-linear-gradient(90deg,#ffffff22 0 1px,transparent 1px var(--bar)),repeating-linear-gradient(90deg,#ffffff0e 0 1px,transparent 1px var(--beat)); }
+  .track { position:relative; height:76px; margin:10px 0 0; background-position:var(--gox,0) 0,var(--gox,0) 0; background-color:#12121b; background-image:repeating-linear-gradient(90deg,#ffffff22 0 1px,transparent 1px var(--bar)),repeating-linear-gradient(90deg,#ffffff0e 0 1px,transparent 1px var(--beat)); }
   .tl-tag { position:sticky; left:8px; z-index:4; display:inline-block; margin:6px 0 0 8px; padding:2px 9px; border-radius:99px; background:#000a; color:#d9d3ff; font-size:10px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; pointer-events:none; }
   .clip { position:absolute; top:22px; bottom:6px; min-width:8px; border-radius:10px; border:1px solid #ffffff66; color:#fff; font-size:12px; font-weight:700; padding:5px 10px; overflow:hidden; white-space:nowrap; text-shadow:0 1px 3px #000c; box-shadow:0 4px 14px #0008; cursor:grab; user-select:none; touch-action:none; z-index:2; }
   .clip.sel { outline:2px solid #fff; box-shadow:0 0 0 5px #7c5cff99,0 4px 14px #0008; z-index:3; }
@@ -274,6 +274,8 @@
         <div class="remote-code" id="hostCode">······</div>
         <div id="hostStatus" class="note">Preparando…</div>
         <div id="tabletAudioStatus" class="note"></div>
+        <div class="note" style="margin-top:8px">Si por la bocina el audio de los videos sale tarde, adelántalo: <b id="taOffVal">0 ms</b></div>
+        <input id="taOffRange" type="range" min="0" max="600" step="10" value="0">
       </div>
 
       <div class="card" id="remoteClient" hidden>
@@ -515,7 +517,7 @@ function apply() {
   if (mode === "remote") { sendColorRemote(); return; }
   if (!cur) return;
   const k = $("bright").value / 100;
-  send(P().color(...rgb.map(c => Math.round(c * k))));
+  return send(P().color(...rgb.map(c => Math.round(c * k))));
 }
 // setRgb: cambia el color actual (quiet = no mover el marcador de la rueda, para efectos rapidos)
 function setRgb(c, quiet) { rgb = c; if (!quiet) updateMarker(); apply(); }
@@ -583,15 +585,27 @@ const PRESETS = [
   { id:"explosion", name:"Explosión",  sub:"Flash y brasas",        g:"linear-gradient(90deg,#fff,#fa0,#f30,#200)", ms:50, f:n => { const t = n % 44; if (t < 2) return [255,255,255]; const v = Math.max(0, 1 - (t - 2) / 36); return [Math.round(255 * v), Math.round(120 * v * v), 0]; } },
   { id:"laser",     name:"Láser RGB",  sub:"Rojo, verde y azul",    g:"linear-gradient(90deg,#f00,#0f0,#00f)", ms:110, f:n => [[255,0,0],[0,255,0],[0,0,255]][n % 3] }
 ];
-let presetTimer = null, presetId = null;
+let presetTok = 0, presetId = null;
 function markPreset(id) { document.querySelectorAll(".fx:not(.proj)").forEach(b => b.classList.toggle("on", b.dataset.id === id)); }
-function stopPreset() { if (presetTimer) clearInterval(presetTimer); presetTimer = null; presetId = null; markPreset(null); }
+function stopPreset() { presetTok++; presetId = null; markPreset(null); }
 function startPreset(id) {
   const p = PRESETS.find(x => x.id === id); if (!p) return;
   stopSequence(); stopPreset();
   presetId = id; markPreset(id);
-  let n = 0; const st = {};
-  presetTimer = setInterval(() => setRgb(p.f(n++, st), true), p.ms);
+  // Cada cuadro se manda de verdad (antes, si la luz estaba ocupada, se saltaba y el estrobo parpadeaba lento).
+  // El siguiente cuadro sale cuando el anterior ya llego, y el ritmo se mide con reloj fijo para no ir perdiendo tiempo.
+  const tok = ++presetTok;
+  (async () => {
+    let n = 0, next = performance.now(); const st = {};
+    while (tok === presetTok) {
+      rgb = p.f(n++, st);
+      const t0 = performance.now(); while (busy && tok === presetTok && performance.now() - t0 < 400) await nap(2);
+      if (tok !== presetTok) break;
+      await apply();
+      next += p.ms; const w = next - performance.now();
+      if (w > 0) await nap(w); else next = performance.now();      // si la luz es mas lenta que el efecto, va a su maximo sin saltarse cuadros
+    }
+  })();
 }
 let remotePresetId = null;
 PRESETS.forEach(p => {
@@ -997,13 +1011,16 @@ const hasMusic = () => !!curMusic();
 const musicDur = () => { const m = curMusic(); return m ? m.duration : 0; };
 const clipsEnd = () => proj.clips.reduce((a, c) => Math.max(a, c.start + c.dur), 0);
 const audioClips = () => proj.clips.filter(c => c.kind === "audio");
+// La cuadricula de tiempos (y el ajuste) arranca donde arranca la cancion, no en el segundo 0: asi los efectos caen en el ritmo aunque la canción esté más adelante
+const musicClip = () => audioClips().filter(c => c.ref === proj.musicId).sort((a, b) => a.start - b.start)[0] || null;
+const gridOrigin = () => { const c = musicClip(); return c ? c.start - (c.trim || 0) : 0; };
 const timelineEnd = () => clipsEnd();
 const studioLen = () => Math.max(30, Math.ceil(clipsEnd() + 4));
 function snapStep() {
   const bpm = curBpm(), beat = bpm ? 60 / bpm : null;
   switch (snapMode) { case "beat": return beat || 0.5; case "half": return beat ? beat * 2 : 1; case "bar": return beat ? beat * 4 : 2; case "s05": return 0.5; default: return 0; }
 }
-const snap = t => { const s = snapStep(); return s ? Math.round(t / s) * s : t; };
+const snap = t => { const s = snapStep(), o = gridOrigin(); return s ? Math.round((t - o) / s) * s + o : t; };
 const round2 = v => Math.round(v * 100) / 100;
 
 // --- paleta de efectos ---
@@ -1123,7 +1140,7 @@ function renderStudio() {
   const len = studioLen(), bpm = curBpm(), beatPx = pps * (bpm ? 60 / bpm : 1);
   const inner = $("tlInner");
   inner.style.width = Math.ceil(len * pps) + "px";
-  inner.style.setProperty("--beat", beatPx + "px"); inner.style.setProperty("--bar", beatPx * 4 + "px");
+  inner.style.setProperty("--gox", gridOrigin() * pps + "px"); inner.style.setProperty("--beat", beatPx + "px"); inner.style.setProperty("--bar", beatPx * 4 + "px");
   renderRuler(len); renderClips(); renderMusicTrack(); renderSel(); updatePlayhead(); updateMusicInfo();
 }
 
@@ -1165,12 +1182,12 @@ function bindClip(el, c) {
     // Imán pegajoso: se queda en la marca actual hasta que te alejes bien de ella (evita el rebote)
     const sticky = raw => {
       const st = snapStep(); if (!st) return raw;
-      const cand = Math.round(raw / st) * st;
+      const o = gridOrigin(), cand = Math.round((raw - o) / st) * st + o;
       if (last !== null && cand !== last && Math.abs(raw - last) < st * 0.68) return last;
       return (last = cand);
     };
     const mv = ev => {
-      if (!moved && Math.abs(ev.clientX - x0) < 5) return;          // un toque suave no lo mueve
+      if (!moved && Math.abs(ev.clientX - x0) < (ev.pointerType === "touch" ? 14 : 5)) return;          // un toque suave (con el dedo se mueve sin querer) no lo mueve
       moved = true;
       const dt = xToT(ev.clientX) - grab;
       if (left) {                                              // cortar el inicio del video: lo de adentro no se corre
@@ -1268,32 +1285,34 @@ $("stAdd").onclick = () => {
 function autoFillByEnergy(m) {
   if (!m.peaks || !m.peaks.length) { stSet("Todavía estoy dibujando la onda de tu música; espera un momento y vuelve a tocar Auto-sincronizar."); return; }
   pushUndo();
+  const o = gridOrigin(), mc = musicClip(), cLo = mc ? mc.start : 0, cHi = mc ? mc.start + mc.dur : o + m.duration;
   const win = m.bpm ? 480 / m.bpm : 4, per = 20, n = Math.max(1, Math.ceil(m.duration / win)), en = [];
   for (let i = 0; i < n; i++) { const a = Math.floor(i * win * per), z = Math.min(m.peaks.length, Math.ceil((i + 1) * win * per)); let t = 0, c = 0; for (let j = a; j < z; j++) { t += m.peaks[j]; c++; } en.push(c ? t / c : 0); }
   const sorted = en.slice().sort((x, y) => x - y), lo = sorted[Math.floor(sorted.length * 0.33)], hi = sorted[Math.floor(sorted.length * 0.66)];
   const pools = { low:["fuego", "latido"], mid:["policia", "laser", "neon"], high:["arcoiris", "disco", "explosion", "estrobo", "laser", "neon"] }, idx = { low:0, mid:0, high:0 }, clips = [];
   en.forEach((e, i) => {
-    const k = e >= hi ? "high" : e >= lo ? "mid" : "low", pid = pools[k][idx[k]++ % pools[k].length], p = PRESETS.find(x => x.id === pid), st = i * win;
-    clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, st, Math.min(win, m.duration - st)));
+    const k = e >= hi ? "high" : e >= lo ? "mid" : "low", pid = pools[k][idx[k]++ % pools[k].length], p = PRESETS.find(x => x.id === pid), a0 = Math.max(cLo, o + i * win), a1 = Math.min(cHi, o + i * win + win);
+    if (a1 - a0 >= 0.2) clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, a0, a1 - a0));
   });
-  proj.clips = proj.clips.filter(isMedia).concat(clips); selId = null; renderStudio(); seekTo(0);
+  proj.clips = proj.clips.filter(c => isMedia(c) || c.kind === "audio").concat(clips); selId = null; renderStudio(); seekTo(cLo);
   stSet("Listo: puse efectos fuertes donde la música suena fuerte y suaves donde baja." + (m.bpm ? "" : " Si escribes el BPM se pegan mejor al ritmo."));
 }
 function autoFill() {
   const m = curMusic();
   if (!m) { stSet("Primero elige una música."); return; }
   if (!m.sections || !m.bpm) { autoFillByEnergy(m); return; }
-  pushUndo(); const barSec = 240 / m.bpm;
+  pushUndo(); const barSec = 240 / m.bpm, o = gridOrigin(), mc = musicClip(), cLo = mc ? mc.start : 0, cHi = mc ? mc.start + mc.dur : o + m.duration;
   const pools = { intro:["latido", "fuego"], build:["policia", "laser", "estrobo"], drop:["arcoiris", "disco", "neon", "explosion", "estrobo", "laser"], break:["fuego", "latido"], outro:["fuego"] };
   const idx = {}, clips = [];
   m.sections.forEach(s => {
     const pool = pools[s.type] || pools.intro, chunk = s.type === "drop" ? 4 : (s.type === "build" ? 2 : s.bars);
     for (let b = 0; b < s.bars; b += chunk) {
       const len = Math.min(chunk, s.bars - b), i = idx[s.type] = (idx[s.type] || 0) + 1, p = PRESETS.find(x => x.id === pool[(i - 1) % pool.length]);
-      clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, (s.bar + b) * barSec, len * barSec));
+      const a0 = Math.max(cLo, o + (s.bar + b) * barSec), a1 = Math.min(cHi, o + (s.bar + b + len) * barSec);
+      if (a1 - a0 >= 0.2) clips.push(makeClip({ kind:"preset", ref:p.id, name:p.name, g:p.g }, a0, a1 - a0));
     }
   });
-  proj.clips = proj.clips.filter(isMedia).concat(clips); selId = null; renderStudio(); seekTo(0);
+  proj.clips = proj.clips.filter(c => isMedia(c) || c.kind === "audio").concat(clips); selId = null; renderStudio(); seekTo(cLo);
   stSet("Listo: puse efectos siguiendo las partes de la canción. Muévelos, quítalos o cámbialos como quieras (también puedes deshacer).");
 }
 $("stAuto").onclick = autoFill;
@@ -1563,28 +1582,44 @@ function taCtl(m) {
   else if (m.s === "seek") { TA.playing = !!m.playing; TA.pos = +m.pos || 0; TA.t0 = performance.now(); }
   else if (m.s === "pos") { if (TA.playing && Math.abs(taPos() - m.pos) > 0.08) { TA.pos = +m.pos || 0; TA.t0 = performance.now(); } }
   if (!TA.clips.some(c => c.kind === "video" && c.audioTablet)) { taStopAll(); clearInterval(TA.timer); TA.timer = null; return; }
-  if (!TA.timer) TA.timer = setInterval(taTick, 40);
+  if (!TA.timer) TA.timer = setInterval(taTick, 15);
   taTick();
 }
+const taLat = new Map();                       // cuanto tarda cada audio en arrancar de verdad (se va midiendo)
+const taOff = () => Number(lsGet("lucesTaOff")) || 0;   // ajuste manual en ms (por el retraso de la bocina Bluetooth)
+$("taOffRange").value = taOff(); $("taOffVal").textContent = taOff() + " ms";
+$("taOffRange").oninput = e => { lsSet("lucesTaOff", e.target.value); $("taOffVal").textContent = e.target.value + " ms"; };
 function taTick() {
-  const pos = taPos(); let c = null;
-  for (const x of TA.clips) if (x.kind === "video" && x.audioTablet && !x.mute && pos >= x.start && pos < x.start + x.dur && (!c || x.start >= c.start)) c = x;
-  for (const [r, p] of TA.players) if ((!c || r !== c.ref) && !p.paused) { p.pause(); p._go = false; }
+  const pos = taPos(), off = taOff() / 1000; let c = null;
+  const ok = x => x.kind === "video" && x.audioTablet && !x.mute;
+  for (const x of TA.clips) if (ok(x)) {
+    const lead = (taLat.get(x.ref) ?? 0.12) + off;                // arrancar un poquito ANTES para que el sonido salga justo en su momento
+    if (pos >= x.start - Math.max(0, lead) && pos < x.start + x.dur && (!c || x.start >= c.start)) c = x;
+    if (pos >= x.start - 4 && pos < x.start) { const q = taPlayer(x.ref); if (q && q.readyState >= 1 && q.paused && Math.abs(q.currentTime - (x.trim || 0)) > 0.05) { try { q.currentTime = x.trim || 0; } catch (e) {} } }   // lo dejo cargado en su punto de salida
+  }
+  for (const [r, q] of TA.players) if ((!c || r !== c.ref) && !q.paused) { q.pause(); q._go = false; }
   if (!c) return;
   const p = taPlayer(c.ref);
   if (!p) { taNote("«" + c.name.replace(/^🎬 /, "") + "» no está guardado en esta tablet. Súbelo desde la tablet para oírlo aquí."); return; }
   if (p.readyState < 1) return;
-  const want = pos - c.start + (c.trim || 0);
+  const want = Math.max(c.trim || 0, pos - c.start + (c.trim || 0) + (pos >= c.start ? off : 0));
   if (want >= (p.duration || 1e9) - 0.03) { if (!p.paused) p.pause(); return; }
-  let vol = 1; if (c.fadeIn > 0) vol = Math.min(vol, (pos - c.start) / c.fadeIn); if (c.fadeOut > 0) vol = Math.min(vol, (c.start + c.dur - pos) / c.fadeOut);
+  let vol = 1; if (c.fadeIn > 0) vol = Math.min(vol, Math.max(0, pos - c.start) / c.fadeIn); if (c.fadeOut > 0) vol = Math.min(vol, (c.start + c.dur - pos) / c.fadeOut);
   p.volume = Math.max(0, Math.min(1, vol));
   if (TA.playing) {
     if (p.paused) {
       if (p._go) return; p._go = true;
-      try { p.currentTime = want + 0.05; } catch (e) {}                         // +0.05: lo que tarda en arrancar
+      if (pos >= c.start) { try { p.currentTime = want + (taLat.get(c.ref) ?? 0.12); } catch (e) {} }   // si ya va tarde, entra adelantado lo que tarda en arrancar
+      const t0 = performance.now();
+      p.addEventListener("playing", () => { const l = (performance.now() - t0) / 1000; taLat.set(c.ref, Math.min(0.6, taLat.has(c.ref) ? taLat.get(c.ref) * 0.6 + l * 0.4 : l)); }, { once: true });
       p.play().then(() => { p._go = false; taNote("🔊 El audio de «" + c.name.replace(/^🎬 /, "") + "» suena en la tablet."); }).catch(() => { p._go = false; taNote("El navegador bloqueó el audio de la tablet. Toca la pantalla de la tablet una vez y vuelve a darle play."); });
-    } else if (Math.abs(p.currentTime - want) > 0.15) { try { p.currentTime = want + 0.05; } catch (e) {} }
-  } else { if (!p.paused) p.pause(); p._go = false; if (Math.abs(p.currentTime - want) > 0.05) { try { p.currentTime = want; } catch (e) {} } }
+    } else if (pos >= c.start) {
+      const d = p.currentTime - want;
+      if (Math.abs(d) > 0.25) { try { p.currentTime = want; } catch (e) {} p.playbackRate = 1; }
+      else if (Math.abs(d) > 0.03) p.playbackRate = d < 0 ? 1.06 : 0.94;      // alcanza la linea sin saltos
+      else p.playbackRate = 1;
+    }
+  } else { if (!p.paused) p.pause(); p._go = false; p.playbackRate = 1; if (pos >= c.start && Math.abs(p.currentTime - want) > 0.05) { try { p.currentTime = want; } catch (e) {} } }
 }
 const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, audioTablet:!!c.audioTablet, name:c.name }));
 function vidSend(m) {
