@@ -273,8 +273,6 @@
         <div class="note">En la computadora abre esta página, elige "Computadora" y escribe este código. Deja esta pantalla abierta.</div>
         <div class="remote-code" id="hostCode">······</div>
         <div id="hostStatus" class="note">Preparando…</div>
-        <button class="ghost" id="btnTabletAudio" type="button" style="margin-top:8px">🔊 Activar audio de videos en esta tablet</button>
-        <div class="note" id="tabletAudioStatus" style="margin-top:6px">Toca este botón una vez si quieres escuchar aquí el audio de los videos.</div>
       </div>
 
       <div class="card" id="remoteClient" hidden>
@@ -429,7 +427,6 @@
         <label class="fchk"><input type="checkbox" id="selFadeOut"> Fade al salir</label><input class="st-num" id="selFadeOutS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
       </div>
       <label class="fchk" id="selMuteWrap" hidden><input type="checkbox" id="selMute"> 🔇 Quitar el audio (solo se ve el video)</label>
-      <div id="selAudioOutputWrap" hidden><label for="selAudioOutput">Escuchar el audio en</label><select id="selAudioOutput" class="st-num"><option value="computer">🔊 La computadora</option><option value="tablet">📱 La tablet</option></select><div class="hint">La imagen del video siempre se verá en la computadora.</div></div>
       <div id="selTrimWrap" hidden><label for="selTrim">Empieza en el seg. (del video)</label><input class="st-num" id="selTrim" type="number" step="0.05" min="0"></div>
       <div id="selColorWrap" hidden><label for="selColor">Color</label><input type="color" id="selColor"></div>
       <div class="selvid" id="selVid" hidden>
@@ -896,7 +893,6 @@ function onRemoteMessage(m) {
     case "preset": startPreset(String(m.id)); break;
     case "stop": stopAll(); break;
     case "syncreq": case "want": syncHostMessage(m); break;
-    case "audioTl": tabletAudioCtl(m); break;
     case "vidmeta": addVideoStubs(m.videos); break;
     case "effect":
       if (Array.isArray(m.steps) && m.steps.length && m.steps.length <= 50) {
@@ -1214,7 +1210,7 @@ function renderSel() {
   const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
   $("selName").textContent = c.name; syncSelInputs();
   $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
-  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selAudioOutputWrap").hidden = !isV; if (isV) $("selAudioOutput").value = c.audioOutput === "tablet" ? "tablet" : "computer"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; if (isV) $("selMute").checked = !!c.mute; $("selCut").hidden = c.kind === "seq";
+  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; if (isV) $("selMute").checked = !!c.mute; $("selCut").hidden = c.kind === "seq";
   if (isM) { $("selFadeIn").checked = c.fadeIn > 0; $("selFadeInS").value = (c.fadeIn > 0 ? c.fadeIn : 0.5); $("selFadeOut").checked = c.fadeOut > 0; $("selFadeOutS").value = (c.fadeOut > 0 ? c.fadeOut : 0.5); }
   const pv = $("selPrev"), vHere = isV && userVideos.find(x => x.id === c.ref && x.url);
   $("selVid").hidden = !vHere;
@@ -1225,7 +1221,6 @@ function renderSel() {
   } else if (pv.dataset.ref) { pv.pause(); pv.removeAttribute("src"); delete pv.dataset.ref; }
 }
 $("selMute").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.mute = e.target.checked; renderStudio(); stSet(c.mute ? "Video sin audio: solo se verá." : "El video vuelve a sonar."); };
-$("selAudioOutput").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.audioOutput = e.target.value === "tablet" ? "tablet" : "computer"; renderStudio(); stSet(c.audioOutput === "tablet" ? "El audio de este video saldrá por la tablet. Activa el audio en la tablet si aún no lo hiciste." : "El audio de este video saldrá por la computadora."); };
 $("selCut").onclick = () => { const c = selClip(); if (c) splitClip(c); };
 function setFade(which) {
   const c = selClip(); if (!c || !isMedia(c)) return; pushUndo();
@@ -1542,145 +1537,10 @@ function playProj(p) {
 }
 
 // ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
-// AUDIO NUEVO: el archivo original vive en la tablet; la PC solo manda el reloj de la pista.
-const tabletAudioPlayers = new Map();
-let tabletAudioEnabled = false;
-let tabletAudioState = { playing:false, pos:0, clips:[] };
-
-function tabletGetAudio(ref) {
-  let player = tabletAudioPlayers.get(ref);
-  if (player) return player;
-  const video = userVideos.find(v => v.id === ref && v.url && !v.remote && v.mtype !== "image");
-  if (!video) return null;
-  player = new Audio();
-  player.preload = "auto";
-  player.src = video.url;
-  player.playsInline = true;
-  player.onloadedmetadata = () => tabletAudioTick();
-  player.onerror = () => {
-    const status = $("tabletAudioStatus");
-    if (status) status.textContent = "No se pudo leer el audio de «" + video.name + "» en esta tablet.";
-  };
-  tabletAudioPlayers.set(ref, player);
-  return player;
-}
-
-function tabletAudioCtl(m) {
-  if (!m || typeof m !== "object") return;
-  if (m.s === "stop") {
-    tabletAudioState = { playing:false, pos:0, clips:[] };
-    for (const player of tabletAudioPlayers.values()) {
-      player.pause();
-      try { player.currentTime = 0; } catch (e) {}
-    }
-    const status = $("tabletAudioStatus");
-    if (status) status.textContent = "Audio detenido.";
-    return;
-  }
-  if (m.s === "play") {
-    tabletAudioState = { playing:true, pos:+m.pos || 0, clips:Array.isArray(m.clips) ? m.clips : [] };
-  } else if (m.s === "pause") {
-    tabletAudioState.playing = false;
-    tabletAudioState.pos = +m.pos || 0;
-  } else if (m.s === "seek") {
-    tabletAudioState.playing = !!m.playing;
-    tabletAudioState.pos = +m.pos || 0;
-  } else if (m.s === "pos") {
-    tabletAudioState.pos = +m.pos || 0;
-  }
-  tabletAudioTick();
-}
-
-function tabletAudioTick() {
-  const st = tabletAudioState, pos = st.pos;
-  let clip = null;
-  for (const c of st.clips) {
-    if (c.kind === "video" && c.audioOutput === "tablet" && pos >= c.start && pos < c.start + c.dur && (!clip || c.start >= clip.start)) clip = c;
-  }
-  const status = $("tabletAudioStatus");
-  if (!clip || clip.mute) {
-    for (const player of tabletAudioPlayers.values()) if (!player.paused) player.pause();
-    if (status && st.playing) status.textContent = "Esperando el video configurado para sonar en la tablet…";
-    return;
-  }
-  const player = tabletGetAudio(clip.ref);
-  if (!player) {
-    if (status) status.textContent = "No encuentro el archivo original de este video en la tablet. Vuelve a cargarlo desde la tablet.";
-    return;
-  }
-  for (const [ref, other] of tabletAudioPlayers) if (ref !== clip.ref && !other.paused) other.pause();
-
-  const syncPlayer = () => {
-    if (tabletAudioPlayers.get(clip.ref) !== player || !Number.isFinite(player.duration) || !player.duration) return;
-    const wanted = Math.max(0, pos - clip.start + (clip.trim || 0));
-    if (wanted >= player.duration) {
-      player.pause();
-      if (status) status.textContent = "El audio de este video llegó al final.";
-      return;
-    }
-    if (Math.abs((player.currentTime || 0) - wanted) > 0.4) {
-      try { player.currentTime = wanted; } catch (e) {}
-    }
-    let volume = 1;
-    if (clip.fadeIn > 0) volume = Math.min(volume, (pos - clip.start) / clip.fadeIn);
-    if (clip.fadeOut > 0) volume = Math.min(volume, (clip.start + clip.dur - pos) / clip.fadeOut);
-    player.volume = Math.max(0, Math.min(1, volume));
-    if (st.playing && tabletAudioEnabled) {
-      if (status) status.textContent = "Preparando el audio del video desde la tablet…";
-      if (player.paused) player.play().then(() => {
-        if (status) status.textContent = "🔊 Audio del video reproduciéndose en la tablet.";
-      }).catch(() => {
-        if (status) status.textContent = "El navegador bloqueó el audio. Pulsa «Preparar audio» otra vez en la tablet.";
-      });
-    } else {
-      if (!player.paused) player.pause();
-      if (status) status.textContent = tabletAudioEnabled ? "Audio listo. Reproduce la pista desde la computadora." : "Pulsa «Preparar audio» en esta tablet.";
-    }
-  };
-  if (player.readyState >= 1) syncPlayer();
-  else if (status) status.textContent = "Cargando el archivo original de video desde la tablet…";
-}
-
-$("btnTabletAudio").onclick = async () => {
-  const status = $("tabletAudioStatus");
-  const videos = userVideos.filter(v => v.url && v.blob && v.mtype !== "image");
-  if (!videos.length) {
-    if (status) status.textContent = "No encuentro videos guardados en esta tablet. Cárgalos aquí primero.";
-    return;
-  }
-  if (status) status.textContent = "Preparando los audios guardados en esta tablet…";
-  try {
-    // Iniciar cada elemento durante el toque del usuario para autorizar su reproducción posterior.
-    const attempts = videos.map(video => {
-      const player = tabletGetAudio(video.id);
-      if (!player) return Promise.resolve(false);
-      player.muted = true;
-      player.volume = 0;
-      const promise = player.play();
-      return Promise.resolve(promise).then(() => {
-        player.pause();
-        try { player.currentTime = 0; } catch (e) {}
-        player.muted = false;
-        player.volume = 1;
-        return true;
-      });
-    });
-    const results = await Promise.all(attempts);
-    if (!results.some(Boolean)) throw new Error("No se pudo preparar ningún video.");
-    tabletAudioEnabled = true;
-    if (status) status.textContent = "Audio preparado ✓ Los videos usarán sus archivos originales de esta tablet.";
-    tabletAudioTick();
-  } catch (e) {
-    tabletAudioEnabled = false;
-    if (status) status.textContent = "No se pudo preparar el audio. Comprueba el volumen y vuelve a tocar el botón.";
-  }
-};
-const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, audioOutput:c.audioOutput === "tablet" ? "tablet" : "computer", name:c.name }));
+const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, name:c.name }));
 function vidSend(m) {
-  if (mode === "remote") {
-    stageCtl(m);
-    if (remoteConn && remoteConn.open) { try { sendRemote({ t:"audioTl", ...m }); } catch (e) {} }
-  } else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }
+  if (mode === "remote") stageCtl(m);                                   // la computadora reproduce ella misma
+  else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }   // la tablet manda el tiempo a la computadora
 }
 $("videoFile").onchange = async e => {
   const files = Array.from(e.target.files); e.target.value = "";
@@ -1746,13 +1606,13 @@ function sgTick() {
     else {
       SG.el = "vid";
       vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; /* sin gesto: el navegador solo deja reproducir en silencio */ vvid.play().catch(() => {}); }); };
-      vvid.muted = !!a.mute || a.audioOutput === "tablet"; vvid.src = v.url;
+      vvid.muted = !!a.mute; vvid.src = v.url;
     }
   }
   if (!a || !SG.el) return;
   const op = sgOpacity(a, pos);
   if (SG.el === "img") { vimg.style.opacity = op; return; }
-  vvid.style.opacity = op; try { vvid.muted = !!a.mute || a.audioOutput === "tablet"; vvid.volume = op; } catch (e) {}
+  vvid.style.opacity = op; try { vvid.muted = !!a.mute; vvid.volume = op; } catch (e) {}
   if (!switched && vvid.readyState > 0 && !vvid.ended) {
     const want = pos - a.start + (a.trim || 0);
     if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.12 && want < (vvid.duration || 0)) vvid.currentTime = want; }
