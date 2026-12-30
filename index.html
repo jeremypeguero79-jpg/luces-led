@@ -273,6 +273,7 @@
         <div class="note">En la computadora abre esta página, elige "Computadora" y escribe este código. Deja esta pantalla abierta.</div>
         <div class="remote-code" id="hostCode">······</div>
         <div id="hostStatus" class="note">Preparando…</div>
+        <div id="tabletAudioStatus" class="note"></div>
       </div>
 
       <div class="card" id="remoteClient" hidden>
@@ -427,6 +428,9 @@
         <label class="fchk"><input type="checkbox" id="selFadeOut"> Fade al salir</label><input class="st-num" id="selFadeOutS" type="number" step="0.1" min="0.1" value="0.5"><span class="note">s</span>
       </div>
       <label class="fchk" id="selMuteWrap" hidden><input type="checkbox" id="selMute"> 🔇 Quitar el audio (solo se ve el video)</label>
+      <div id="selTabWrap" hidden><label class="fchk"><input type="checkbox" id="selTab"> 📱 Escuchar el audio de este video en la tablet</label>
+        <div class="note">La computadora muestra el video sin sonido y el sonido sale por la tablet (la bocina que tenga conectada). El video tiene que estar guardado en la tablet.</div>
+        <button id="selTabAll" type="button">📱 Todos los videos: audio en la tablet</button></div>
       <div id="selTrimWrap" hidden><label for="selTrim">Empieza en el seg. (del video)</label><input class="st-num" id="selTrim" type="number" step="0.05" min="0"></div>
       <div id="selColorWrap" hidden><label for="selColor">Color</label><input type="color" id="selColor"></div>
       <div class="selvid" id="selVid" hidden>
@@ -893,6 +897,7 @@ function onRemoteMessage(m) {
     case "preset": startPreset(String(m.id)); break;
     case "stop": stopAll(); break;
     case "syncreq": case "want": syncHostMessage(m); break;
+    case "audioTl": taCtl(m); break;
     case "vidmeta": addVideoStubs(m.videos); break;
     case "effect":
       if (Array.isArray(m.steps) && m.steps.length && m.steps.length <= 50) {
@@ -1083,6 +1088,7 @@ function renderClips() {
     el.innerHTML = (isV ? "<i class='lh'></i>" : "") + "<span></span><i class='rh'></i>";
     el.querySelector("span").textContent = c.name + (c.kind === "video" && c.trim > 0.05 ? "  ✂ desde " + c.trim.toFixed(1) + "s" : "");
     if (isV) {                                           // rampas de fade y boton Cortar
+      if (c.kind === "video" && c.audioTablet && !c.mute) { const m = document.createElement("i"); m.className = "mutemark"; m.textContent = "📱"; el.appendChild(m); }
       if (c.kind === "video" && c.mute) { const m = document.createElement("i"); m.className = "mutemark"; m.textContent = "🔇"; el.appendChild(m); }
       if (c.fadeIn > 0) { const f = document.createElement("b"); f.className = "fd fi"; f.style.width = Math.min(c.fadeIn, c.dur) * pps + "px"; el.appendChild(f); }
       if (c.fadeOut > 0) { const f = document.createElement("b"); f.className = "fd fo"; f.style.width = Math.min(c.fadeOut, c.dur) * pps + "px"; el.appendChild(f); }
@@ -1210,7 +1216,7 @@ function renderSel() {
   const c = selClip(); $("selPanel").hidden = !c; if (!c) return;
   $("selName").textContent = c.name; syncSelInputs();
   $("selColorWrap").hidden = c.kind !== "color"; if (c.kind === "color") $("selColor").value = c.color;
-  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; if (isV) $("selMute").checked = !!c.mute; $("selCut").hidden = c.kind === "seq";
+  const isM = isMedia(c), isV = c.kind === "video", isA = c.kind === "audio"; $("selTrimWrap").hidden = !(isV || isA); $("selTrimWrap").querySelector("label").textContent = isA ? "Empieza en el seg. (de la canción)" : "Empieza en el seg. (del video)"; $("selFade").hidden = !isM; $("selMuteWrap").hidden = !isV; $("selTabWrap").hidden = !isV; if (isV) { $("selMute").checked = !!c.mute; $("selTab").checked = !!c.audioTablet; $("selTabAll").textContent = proj.clips.filter(x => x.kind === "video").every(x => x.audioTablet) ? "🔊 Todos los videos: audio en la computadora" : "📱 Todos los videos: audio en la tablet"; } $("selCut").hidden = c.kind === "seq";
   if (isM) { $("selFadeIn").checked = c.fadeIn > 0; $("selFadeInS").value = (c.fadeIn > 0 ? c.fadeIn : 0.5); $("selFadeOut").checked = c.fadeOut > 0; $("selFadeOutS").value = (c.fadeOut > 0 ? c.fadeOut : 0.5); }
   const pv = $("selPrev"), vHere = isV && userVideos.find(x => x.id === c.ref && x.url);
   $("selVid").hidden = !vHere;
@@ -1221,6 +1227,8 @@ function renderSel() {
   } else if (pv.dataset.ref) { pv.pause(); pv.removeAttribute("src"); delete pv.dataset.ref; }
 }
 $("selMute").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.mute = e.target.checked; renderStudio(); stSet(c.mute ? "Video sin audio: solo se verá." : "El video vuelve a sonar."); };
+$("selTab").onchange = e => { const c = selClip(); if (!c || c.kind !== "video") return; pushUndo(); c.audioTablet = e.target.checked; renderStudio(); stSet(c.audioTablet ? "El audio de este video saldrá por la tablet." : "El audio de este video sale por la computadora."); };
+$("selTabAll").onclick = () => { const vs = proj.clips.filter(x => x.kind === "video"); if (!vs.length) return; pushUndo(); const on = !vs.every(x => x.audioTablet); vs.forEach(x => { x.audioTablet = on; }); renderStudio(); stSet(on ? "El audio de todos los videos saldrá por la tablet." : "El audio de todos los videos sale por la computadora."); };
 $("selCut").onclick = () => { const c = selClip(); if (c) splitClip(c); };
 function setFade(which) {
   const c = selClip(); if (!c || !isMedia(c)) return; pushUndo();
@@ -1537,10 +1545,56 @@ function playProj(p) {
 }
 
 // ===== Videos: subir, y mandar la linea de tiempo a la pantalla de la computadora =====
-const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, name:c.name }));
+// ===== Audio de los videos en la tablet: la tablet reproduce el sonido de su propio archivo, siguiendo el reloj de la pista =====
+const TA = { clips: [], playing: false, pos: 0, t0: 0, timer: null, players: new Map() };
+const taPos = () => TA.playing ? TA.pos + (performance.now() - TA.t0) / 1000 : TA.pos;
+const taNote = t => { const el = $("tabletAudioStatus"); if (el) el.textContent = t || ""; };
+function taPlayer(ref) {
+  let p = TA.players.get(ref); if (p) return p;
+  const v = userVideos.find(x => x.id === ref && x.blob && x.mtype !== "image"); if (!v) return null;
+  p = new Audio(); p.preload = "auto"; p.src = v.url; TA.players.set(ref, p); return p;
+}
+function taStopAll() { for (const p of TA.players.values()) { p.pause(); p._go = false; } }
+function taCtl(m) {
+  if (!m || typeof m !== "object") return;
+  if (m.s === "stop") { TA.playing = false; TA.pos = 0; TA.clips = []; taStopAll(); clearInterval(TA.timer); TA.timer = null; taNote(""); return; }
+  if (m.s === "play") { TA.clips = Array.isArray(m.clips) ? m.clips : []; TA.playing = true; TA.pos = +m.pos || 0; TA.t0 = performance.now(); }
+  else if (m.s === "pause") { TA.pos = +m.pos || 0; TA.playing = false; }
+  else if (m.s === "seek") { TA.playing = !!m.playing; TA.pos = +m.pos || 0; TA.t0 = performance.now(); }
+  else if (m.s === "pos") { if (TA.playing && Math.abs(taPos() - m.pos) > 0.08) { TA.pos = +m.pos || 0; TA.t0 = performance.now(); } }
+  if (!TA.clips.some(c => c.kind === "video" && c.audioTablet)) { taStopAll(); clearInterval(TA.timer); TA.timer = null; return; }
+  if (!TA.timer) TA.timer = setInterval(taTick, 40);
+  taTick();
+}
+function taTick() {
+  const pos = taPos(); let c = null;
+  for (const x of TA.clips) if (x.kind === "video" && x.audioTablet && !x.mute && pos >= x.start && pos < x.start + x.dur && (!c || x.start >= c.start)) c = x;
+  for (const [r, p] of TA.players) if ((!c || r !== c.ref) && !p.paused) { p.pause(); p._go = false; }
+  if (!c) return;
+  const p = taPlayer(c.ref);
+  if (!p) { taNote("«" + c.name.replace(/^🎬 /, "") + "» no está guardado en esta tablet. Súbelo desde la tablet para oírlo aquí."); return; }
+  if (p.readyState < 1) return;
+  const want = pos - c.start + (c.trim || 0);
+  if (want >= (p.duration || 1e9) - 0.03) { if (!p.paused) p.pause(); return; }
+  let vol = 1; if (c.fadeIn > 0) vol = Math.min(vol, (pos - c.start) / c.fadeIn); if (c.fadeOut > 0) vol = Math.min(vol, (c.start + c.dur - pos) / c.fadeOut);
+  p.volume = Math.max(0, Math.min(1, vol));
+  if (TA.playing) {
+    if (p.paused) {
+      if (p._go) return; p._go = true;
+      try { p.currentTime = want + 0.05; } catch (e) {}                         // +0.05: lo que tarda en arrancar
+      p.play().then(() => { p._go = false; taNote("🔊 El audio de «" + c.name.replace(/^🎬 /, "") + "» suena en la tablet."); }).catch(() => { p._go = false; taNote("El navegador bloqueó el audio de la tablet. Toca la pantalla de la tablet una vez y vuelve a darle play."); });
+    } else if (Math.abs(p.currentTime - want) > 0.15) { try { p.currentTime = want + 0.05; } catch (e) {} }
+  } else { if (!p.paused) p.pause(); p._go = false; if (Math.abs(p.currentTime - want) > 0.05) { try { p.currentTime = want; } catch (e) {} } }
+}
+const vclips = () => proj.clips.filter(isMedia).map(c => ({ kind:c.kind, ref:c.ref, start:c.start, dur:c.dur, trim:c.trim || 0, fadeIn:c.fadeIn || 0, fadeOut:c.fadeOut || 0, mute:!!c.mute, audioTablet:!!c.audioTablet, name:c.name }));
 function vidSend(m) {
-  if (mode === "remote") stageCtl(m);                                   // la computadora reproduce ella misma
-  else if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }   // la tablet manda el tiempo a la computadora
+  if (mode === "remote") {                                              // la computadora reproduce ella misma...
+    stageCtl(m);
+    if (remoteConn && remoteConn.open) { try { sendRemote({ t:"audioTl", ...m }); } catch (e) {} }   // ...y le pasa el reloj a la tablet para el audio
+  } else {
+    if (hostConn && hostConn.open) { try { hostConn.send({ t:"tl", ...m }); } catch (e) {} }          // la tablet manda el tiempo a la computadora
+    taCtl(m);                                                           // y ella misma suena lo que le toca
+  }
 }
 $("videoFile").onchange = async e => {
   const files = Array.from(e.target.files); e.target.value = "";
@@ -1606,13 +1660,13 @@ function sgTick() {
     else {
       SG.el = "vid";
       vvid.onloadedmetadata = () => { vvid.currentTime = Math.max(0, Math.min(sgPos() - a.start + (a.trim || 0), (vvid.duration || 1e9) - 0.05)); if (SG.clock.playing) vvid.play().catch(() => { vvid.muted = true; /* sin gesto: el navegador solo deja reproducir en silencio */ vvid.play().catch(() => {}); }); };
-      vvid.muted = !!a.mute; vvid.src = v.url;
+      vvid.muted = !!a.mute || !!a.audioTablet; vvid.src = v.url;
     }
   }
   if (!a || !SG.el) return;
   const op = sgOpacity(a, pos);
   if (SG.el === "img") { vimg.style.opacity = op; return; }
-  vvid.style.opacity = op; try { vvid.muted = !!a.mute; vvid.volume = op; } catch (e) {}
+  vvid.style.opacity = op; try { vvid.muted = !!a.mute || !!a.audioTablet; vvid.volume = op; } catch (e) {}
   if (!switched && vvid.readyState > 0 && !vvid.ended) {
     const want = pos - a.start + (a.trim || 0);
     if (SG.clock.playing) { if (vvid.paused) vvid.play().catch(() => {}); if (Math.abs(vvid.currentTime - want) > 0.12 && want < (vvid.duration || 0)) vvid.currentTime = want; }
