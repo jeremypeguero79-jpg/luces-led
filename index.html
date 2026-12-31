@@ -1424,9 +1424,8 @@ function syncAudio(t, playing) {
           a.play().then(()=>{ a._go=false; }).catch(()=>{ a._go=false; stSet("No se pudo reproducir «"+c.name+"». Toca reproducir otra vez."); });
         } else if(t >= c.start) {
           const d = a.currentTime - want;
-          if(Math.abs(d) > .25) { try { a.currentTime = want; } catch(e) {} a.playbackRate = 1; }
-          else if(Math.abs(d) > .03) a.playbackRate = d < 0 ? 1.06 : .94;     // alcanza la linea sin saltos
-          else a.playbackRate = 1;
+          // La musica NO se acelera ni se frena (eso la hace sonar saturada); solo se recoloca si se desfasa de verdad (ej. se trabó)
+          if(Math.abs(d) > .35) { try { a.currentTime = want + lat; } catch(e) {} }
         }
       } else {
         if(!a.paused) a.pause(); a._go = false; a.playbackRate = 1;
@@ -1648,9 +1647,7 @@ function taTick() {
       p.play().then(() => { p._go = false; taNote("🔊 El audio de «" + c.name.replace(/^🎬 /, "") + "» suena en la tablet."); }).catch(() => { p._go = false; taNote("El navegador bloqueó el audio de la tablet. Toca la pantalla de la tablet una vez y vuelve a darle play."); });
     } else if (pos >= c.start) {
       const d = p.currentTime - want;
-      if (Math.abs(d) > 0.25) { try { p.currentTime = want; } catch (e) {} p.playbackRate = 1; }
-      else if (Math.abs(d) > 0.03) p.playbackRate = d < 0 ? 1.06 : 0.94;      // alcanza la linea sin saltos
-      else p.playbackRate = 1;
+      if (Math.abs(d) > 0.3) { try { p.currentTime = want + (taLat.get(c.ref) ?? 0.12); } catch (e) {} }   // sin acelerar ni frenar el audio (suena saturado); solo se recoloca si se desfasa de verdad
     }
   } else { if (!p.paused) p.pause(); p._go = false; p.playbackRate = 1; if (pos >= c.start && Math.abs(p.currentTime - want) > 0.05) { try { p.currentTime = want; } catch (e) {} } }
 }
