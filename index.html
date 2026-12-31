@@ -1141,6 +1141,7 @@ function renderStudio() {
   const inner = $("tlInner");
   inner.style.width = Math.ceil(len * pps) + "px";
   inner.style.setProperty("--gox", gridOrigin() * pps + "px"); inner.style.setProperty("--beat", beatPx + "px"); inner.style.setProperty("--bar", beatPx * 4 + "px");
+  if (!T.playing && !T.starting) syncAudio(T.t, false);       // las canciones se van cargando desde que entras a la pista
   renderRuler(len); renderClips(); renderMusicTrack(); renderSel(); updatePlayhead(); updateMusicInfo();
 }
 
@@ -1404,20 +1405,39 @@ function runClip(c) {
 }
 const audioPlayers = new Map();
 function audioSource(c) { const m=allTracks().find(x=>x.id===c.ref); return m ? (m.file || m.url || "") : ""; }
+const auLat = new Map();                      // lo que tarda cada cancion en empezar a sonar de verdad (se mide solo)
 function syncAudio(t, playing) {
-  audioClips().forEach(c => {
+  const cs = audioClips();
+  cs.forEach(c => {
     const src=audioSource(c); if(!src) return;
-    let a=audioPlayers.get(c.id); if(!a) { a=new Audio(src); a.preload="auto"; audioPlayers.set(c.id,a); }
+    let a=audioPlayers.get(c.id); if(!a) { a=new Audio(); a.preload="auto"; a.src=src; audioPlayers.set(c.id,a); }
     if(a.src !== new URL(src,location.href).href) a.src=src;
-    const inside=t>=c.start && t<c.start+c.dur;
-    if(inside) {
-      const want=Math.max(0,(c.trim||0)+t-c.start);
-      if(Math.abs((a.currentTime||0)-want)>.35) { try { a.currentTime=want; } catch(e) {} }
-      if(playing && a.paused) a.play().catch(()=>stSet("No se pudo reproducir «"+c.name+"». Toca reproducir otra vez."));
-      if(!playing && !a.paused) a.pause();
-    } else if(!a.paused) a.pause();
+    const lat = auLat.get(c.ref) ?? 0.15, tr = c.trim || 0;
+    if(t >= c.start - lat && t < c.start + c.dur) {                 // le toca sonar (un poquito antes, para compensar lo que tarda en arrancar)
+      const want = tr + Math.max(0, t - c.start);
+      if(playing) {
+        if(a.paused) {
+          if(a._go || a.readyState < 1) return; a._go = true;
+          try { a.currentTime = t >= c.start ? want + lat : tr; } catch(e) {}   // si ya va tarde, entra adelantado lo que tarda en arrancar
+          const t0 = performance.now();
+          a.addEventListener("playing", () => { const l=(performance.now()-t0)/1000; auLat.set(c.ref, Math.min(0.8, auLat.has(c.ref) ? auLat.get(c.ref)*0.6+l*0.4 : l)); }, { once:true });
+          a.play().then(()=>{ a._go=false; }).catch(()=>{ a._go=false; stSet("No se pudo reproducir «"+c.name+"». Toca reproducir otra vez."); });
+        } else if(t >= c.start) {
+          const d = a.currentTime - want;
+          if(Math.abs(d) > .25) { try { a.currentTime = want; } catch(e) {} a.playbackRate = 1; }
+          else if(Math.abs(d) > .03) a.playbackRate = d < 0 ? 1.06 : .94;     // alcanza la linea sin saltos
+          else a.playbackRate = 1;
+        }
+      } else {
+        if(!a.paused) a.pause(); a._go = false; a.playbackRate = 1;
+        if(t >= c.start && Math.abs((a.currentTime||0) - want) > .05) { try { a.currentTime = want; } catch(e) {} }
+      }
+    } else {
+      if(!a.paused) a.pause(); a._go = false;
+      if(t < c.start && t >= c.start - 5 && a.readyState >= 1 && Math.abs((a.currentTime||0) - tr) > .05) { try { a.currentTime = tr; } catch(e) {} }   // lo dejo cargado en su punto de salida
+    }
   });
-  for(const [id,a] of audioPlayers) if(!audioClips().some(c=>c.id===id)) { a.pause(); audioPlayers.delete(id); }
+  for(const [id,a] of audioPlayers) if(!cs.some(c=>c.id===id)) { a.pause(); audioPlayers.delete(id); }
 }
 function tick() {
   const t = getT(), end = timelineEnd(); syncAudio(t,true);
@@ -1440,11 +1460,24 @@ function seekTo(t) {
   T.active = undefined; updatePlayhead();
 }
 async function stPlay() {
+  if (T.starting) return;
   if (T.playing) { stPause(); return; }
   if (!timelineEnd()) { stSet("Añade efectos o canciones a la línea de tiempo."); return; }
   if (T.t >= timelineEnd() - 0.05) T.t = 0;
   if (mode === "local" && !cur) stSet("Ojo: tus luces no están conectadas (conéctalas en el panel principal). Por ahora solo se oirá la música.");
   if (mode === "remote" && !(remoteConn && remoteConn.open)) stSet("Ojo: no hay conexión con la tablet. Por ahora solo se oirá la música.");
+  // La musica arranca primero y la linea espera a que suene de verdad: asi efectos y musica salen juntos, siempre igual
+  T.starting = true;
+  try {
+    syncAudio(T.t, false);                                              // crea los reproductores y empieza a cargarlos
+    await Promise.race([Promise.all([...audioPlayers.values()].filter(a => a.readyState < 1).map(a => new Promise(r => { a.addEventListener("loadedmetadata", r, { once:true }); a.addEventListener("error", r, { once:true }); }))), nap(2500)]);
+    syncAudio(T.t, true);
+    const need = audioClips().filter(c => T.t >= c.start && T.t < c.start + c.dur).map(c => ({ c, a: audioPlayers.get(c.id) })).filter(x => x.a);
+    if (need.length) {
+      await Promise.race([Promise.all(need.map(({ a }) => new Promise(r => { const ok = () => { if (!a.paused && a.currentTime > 0) r(); else setTimeout(ok, 8); }; ok(); }))), nap(1800)]);
+      const f = need[0]; if (!f.a.paused) T.t = Math.max(0, f.c.start + f.a.currentTime - (f.c.trim || 0));
+    }
+  } finally { T.starting = false; }
   T.t0 = performance.now(); T.playing = true; syncAudio(T.t,true); T.active = undefined;
   if (vclips().length) { T.vsent = true; vidSend({ s:"play", pos:getT(), clips:vclips(), local:mode === "remote" }); }
   clearInterval(T.timer); T.timer = null; tick(); T.raf = requestAnimationFrame(uiLoop);
